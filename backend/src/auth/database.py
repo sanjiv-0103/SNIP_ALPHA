@@ -1,0 +1,205 @@
+
+from datetime import datetime
+from sqlalchemy import String,ForeignKey,Integer,Boolean,DateTime,Text,UniqueConstraint,CheckConstraint,ForeignKeyConstraint
+from sqlalchemy.orm import Mapped,mapped_column,DeclarativeBase,relationship
+from sqlalchemy.sql import func
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    user_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    user_name:Mapped[str] = mapped_column(String(100),nullable=False)
+    email:Mapped[str] = mapped_column(String(254),nullable=False)
+    tenant_id:Mapped[int] = mapped_column(ForeignKey("tenants.tenant_id"),nullable=False,index=True)
+    role_id:Mapped[int] = mapped_column(Integer,nullable=False)
+    is_active:Mapped[bool] = mapped_column(Boolean,default=True)
+    disabled_reason:Mapped[str|None] = mapped_column(Text,nullable=True)
+    email_verified_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    last_login_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id","email"),
+        UniqueConstraint("tenant_id","user_id"),
+        ForeignKeyConstraint(["tenant_id","role_id"],["roles.tenant_id","roles.role_id"]),
+        CheckConstraint("email = lower(email)"),
+    )
+
+    tenant = relationship("Tenant",back_populates="users")
+    role = relationship("Role",viewonly=True)
+    authentication = relationship("Authentication",back_populates="user",uselist=False)
+    mfa = relationship("UserMFA",back_populates="user",uselist=False)
+    sessions = relationship("AuthSession",back_populates="user")
+    email_verifications = relationship("EmailVerification",back_populates="user")
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    tenant_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    tenant_name:Mapped[str] = mapped_column(String(100),nullable=False)
+    email_domain:Mapped[str] = mapped_column(String(255),unique=True,nullable=False)
+    is_active:Mapped[bool] = mapped_column(Boolean,default=False)
+    verified_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+
+    __table_args__ = (CheckConstraint("email_domain = lower(email_domain)"),)
+
+    users = relationship("User",back_populates="tenant")
+    roles = relationship("Role",back_populates="tenant")
+    password_policy = relationship("PasswordPolicy",back_populates="tenant",uselist=False)
+    audit_logs = relationship("AuditLog",back_populates="tenant")
+
+
+class Authentication(Base):
+    __tablename__ = "authentication"
+
+    auth_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),unique=True,nullable=False)
+    hashed_pass:Mapped[str] = mapped_column(String(255),nullable=False)
+    is_temporary_password:Mapped[bool] = mapped_column(Boolean,default=False)
+    must_change_password:Mapped[bool] = mapped_column(Boolean,default=False)
+    password_expires_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    password_changed_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    credential_version:Mapped[int] = mapped_column(Integer,default=1)
+
+    __table_args__ = (
+        CheckConstraint("(is_temporary_password=true AND must_change_password=true AND password_expires_at IS NOT NULL) OR (is_temporary_password=false AND must_change_password=false AND password_expires_at IS NULL)"),
+        CheckConstraint("credential_version >= 1"),
+    )
+
+    user = relationship("User",back_populates="authentication")
+
+
+class Role(Base):
+    __tablename__ = "roles"
+
+    role_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    tenant_id:Mapped[int] = mapped_column(ForeignKey("tenants.tenant_id"),nullable=False,index=True)
+    role_name:Mapped[str] = mapped_column(String(50),nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id","role_name"),
+        UniqueConstraint("tenant_id","role_id"),
+        CheckConstraint("role_name IN ('ADMIN','COORDINATOR','MEMBER','VIEWER')"),
+    )
+
+    tenant = relationship("Tenant",back_populates="roles")
+    users = relationship("User",viewonly=True)
+    role_permissions = relationship("RolePermission",back_populates="role")
+
+
+class Permission(Base):
+    __tablename__ = "permissions"
+
+    permission_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    permission_name:Mapped[str] = mapped_column(String(100),unique=True,nullable=False)
+
+    role_permissions = relationship("RolePermission",back_populates="permission")
+
+
+class RolePermission(Base):
+    __tablename__ = "role_permissions"
+
+    role_id:Mapped[int] = mapped_column(ForeignKey("roles.role_id"),primary_key=True)
+    permission_id:Mapped[int] = mapped_column(ForeignKey("permissions.permission_id"),primary_key=True)
+
+    role = relationship("Role",back_populates="role_permissions")
+    permission = relationship("Permission",back_populates="role_permissions")
+
+
+class UserMFA(Base):
+    __tablename__ = "user_mfa"
+
+    mfa_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),unique=True,nullable=False)
+    mfa_type:Mapped[str] = mapped_column(String(50),default="TOTP")
+    secret_encrypted:Mapped[str] = mapped_column(Text,nullable=False)
+    is_enabled:Mapped[bool] = mapped_column(Boolean,default=False)
+    verified_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+
+    user = relationship("User",back_populates="mfa")
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    token_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    session_id:Mapped[int] = mapped_column(ForeignKey("auth_sessions.session_id"),nullable=False,index=True)
+    token_hash:Mapped[str] = mapped_column(String(255),unique=True,nullable=False)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False)
+    revoked_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+
+    session = relationship("AuthSession",back_populates="refresh_tokens")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    audit_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    tenant_id:Mapped[int] = mapped_column(ForeignKey("tenants.tenant_id"),nullable=False,index=True)
+    actor_user_id:Mapped[int|None] = mapped_column(Integer,nullable=True)
+    action:Mapped[str] = mapped_column(String(100),nullable=False)
+    target_user_id:Mapped[int|None] = mapped_column(Integer,nullable=True)
+    reason:Mapped[str|None] = mapped_column(Text,nullable=True)
+    ip_address:Mapped[str|None] = mapped_column(String(45),nullable=True)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id","actor_user_id"],["users.tenant_id","users.user_id"]),
+        ForeignKeyConstraint(["tenant_id","target_user_id"],["users.tenant_id","users.user_id"]),
+    )
+
+    tenant = relationship("Tenant",back_populates="audit_logs")
+
+
+class PasswordPolicy(Base):
+    __tablename__ = "password_policies"
+
+    policy_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    tenant_id:Mapped[int] = mapped_column(ForeignKey("tenants.tenant_id"),unique=True,nullable=False)
+    temporary_password_expiry_hours:Mapped[int] = mapped_column(Integer,default=48)
+    force_password_change:Mapped[bool] = mapped_column(Boolean,default=True)
+
+    __table_args__ = (
+        CheckConstraint("temporary_password_expiry_hours IN (24,48,168)"),
+        CheckConstraint("force_password_change=true"),
+    )
+
+    tenant = relationship("Tenant",back_populates="password_policy")
+
+
+class EmailVerification(Base):
+    __tablename__ = "email_verifications"
+
+    verification_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),nullable=False,index=True)
+    code_hash:Mapped[str] = mapped_column(String(255),nullable=False)
+    expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False)
+    verified_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    invalidated_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    failed_attempts:Mapped[int] = mapped_column(Integer,default=0)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+
+    __table_args__ = (CheckConstraint("failed_attempts >= 0"),)
+
+    user = relationship("User",back_populates="email_verifications")
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+
+    session_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),nullable=False,index=True)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    last_activity_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False)
+    revoked_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+
+    user = relationship("User",back_populates="sessions")
+    refresh_tokens = relationship("RefreshToken",back_populates="session")
