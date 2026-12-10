@@ -1,8 +1,23 @@
-
+import os
+from pathlib import Path
+from dotenv import load_dotenv
 from datetime import datetime
-from sqlalchemy import String,ForeignKey,Integer,Boolean,DateTime,Text,UniqueConstraint,CheckConstraint,ForeignKeyConstraint
-from sqlalchemy.orm import Mapped,mapped_column,DeclarativeBase,relationship
+from sqlalchemy import String,ForeignKey,Integer,Boolean,DateTime,Text,UniqueConstraint,CheckConstraint,ForeignKeyConstraint,create_engine
+from sqlalchemy.orm import Mapped,mapped_column,DeclarativeBase,relationship,sessionmaker
 from sqlalchemy.sql import func
+
+load_dotenv(Path(__file__).resolve().parents[2]/".env")
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL")
+
+engine = create_engine(SQLALCHEMY_DATABASE_URL)
+SessionLocal = sessionmaker(autocommit=False,autoflush=False,bind=engine)
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 class Base(DeclarativeBase):
     pass
