@@ -1,5 +1,5 @@
+
 from pydantic import BaseModel,EmailStr,Field,field_validator,SecretStr,StrictBool
-from typing import Literal
 
 PERSONAL_DOMAINS = {
     "gmail.com","yahoo.com","outlook.com","hotmail.com",
@@ -32,13 +32,13 @@ class RegisterRequest(BaseModel):
     def validate_password(cls,value):
         pwd = value.get_secret_value()
         if not any(c.isupper() for c in pwd):
-            raise ValueError("Password must contain an Uppercase letter")
+            raise ValueError("Password must contain an uppercase letter")
         if not any(c.islower() for c in pwd):
-            raise ValueError("Password must contain a lowerCase letter")
+            raise ValueError("Password must contain a lowercase letter")
         if not any(c.isdigit() for c in pwd):
             raise ValueError("Password must contain a number")
         if not any(not c.isalnum() and not c.isspace() for c in pwd):
-            raise ValueError("Password must contain a SPEcial character")
+            raise ValueError("Password must contain a special character")
         return value
 
     @field_validator("accept_terms")
@@ -57,55 +57,4 @@ class RegisterResponse(BaseModel):
     email_domain:str
     role:str
     is_active:bool
-    next_step:str
-
-class LoginRequest(BaseModel):
-    email:EmailStr
-    password:SecretStr = Field(min_length=1,max_length=128)
-
-class TokenResponse(BaseModel):
-    access_token:str
-    refresh_token:str
-    token_type:str="bearer"
-    expires_in:int
-
-class UserResponse(BaseModel):
-    user_id:int
-    user_name:str
-    email:EmailStr
-    tenant_id:int
-    role:str
-
-class RefreshRequest(BaseModel):
-    refresh_token:SecretStr = Field(min_length=1,max_length=128)
-
-class InviteRequest(BaseModel):
-    full_name:str = Field(min_length=2,max_length=100)
-    email:EmailStr
-    role:Literal["COORDINATOR","MEMBER","VIEWER"]
-
-    @field_validator("full_name",mode="before")
-    @classmethod
-    def clean_name(cls,value):
-        return value.strip() if isinstance(value,str) else value
-
-class InviteResponse(BaseModel):
-    message:str
-    invitation_token:str
-    expires_in_hours:int
-
-class AcceptInviteRequest(BaseModel):
-    invitation_token:SecretStr = Field(min_length=1,max_length=128)
-    password:SecretStr = Field(min_length=12,max_length=128)
-
-    @field_validator("password")
-    @classmethod
-    def validate_password(cls,value):
-        return RegisterRequest.validate_password(value)
-
-class AcceptInviteResponse(BaseModel):
-    message:str
-    user_id:int
-    tenant_id:int
-    role:str
     next_step:str
