@@ -1,8 +1,8 @@
-from string import Template
-from html import escape
 import os
 import ssl
 import smtplib
+from string import Template
+from html import escape
 from pathlib import Path
 from dotenv import load_dotenv
 from email.message import EmailMessage
@@ -17,6 +17,8 @@ SMTP_PASSWORD = os.getenv("SMTP_PASSWORD")
 SMTP_SENDER_NAME = os.getenv("SMTP_SENDER_NAME","SNIP_ALPHA")
 SMTP_ENABLED = os.getenv("SMTP_ENABLED","false").lower()=="true"
 SMTP_TIMEOUT = int(os.getenv("SMTP_TIMEOUT","10"))
+
+TEMPLATE_DIR = Path(__file__).resolve().parents[1]/"templates"
 
 def send_email(to_email:str,subject:str,body:str,html_body:str|None=None):
     if not SMTP_ENABLED:
@@ -42,10 +44,9 @@ def send_email(to_email:str,subject:str,body:str,html_body:str|None=None):
             server.login(SMTP_EMAIL,SMTP_PASSWORD)
             server.send_message(message)
         return {"status":"sent","message":"Email accepted by SMTP server"}
-    except (smtplib.SMTPException,OSError) as exc:
-        raise RuntimeError("Email delivery failed") from exc
 
-TEMPLATE_DIR = Path(__file__).resolve().parents[1]/"templates"
+    except (smtplib.SMTPException,OSError):
+        raise RuntimeError("Email delivery failed") from None
 
 def render_template(template_name:str,**data):
     allowed = {

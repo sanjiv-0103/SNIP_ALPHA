@@ -1,4 +1,7 @@
-
+from datetime import datetime,timezone
+from auth.database import EmailVerification
+from services.otp_service import generate_otp,hash_otp,otp_expiry
+from services.email_service import send_email,render_template
 from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,7 +44,7 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
     hashed = hash_password(data.password.get_secret_value())
 
     try:
-        tenant = Tenant(tenant_name=data.tenant_name,email_domain=domain,is_active=True)
+        tenant = Tenant(tenant_name=data.tenant_name,email_domain=domain,is_active=False)
         db.add(tenant)
         db.flush()
 
@@ -63,13 +66,22 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
             for perm in perms:
                 db.add(RolePermission(role_id=roles[name].role_id,permission_id=permission_ids[perm]))
 
-        admin = User(user_name=data.full_name,email=email,tenant_id=tenant.tenant_id,role_id=roles["ADMIN"].role_id,is_active=True)
+        admin = User(user_name=data.full_name,email=email,tenant_id=tenant.tenant_id,role_id=roles["ADMIN"].role_id,is_active=False)
         db.add(admin)
         db.flush()
 
         auth = Authentication(user_id=admin.user_id,hashed_pass=hashed,is_temporary_password=False,must_change_password=False)
         policy = PasswordPolicy(tenant_id=tenant.tenant_id,temporary_password_expiry_hours=48,force_password_change=True)
         db.add_all([auth,policy])
+        otp = generate_otp()
+
+        verification = EmailVerification(
+            user_id=admin.user_id,
+            code_hash=hash_otp(otp,admin.user_id,"EMAIL_VERIFICATION"),
+            expires_at=otp_expiry(),
+            failed_attempts=0
+        )
+        db.add(verification)
 
         response = RegisterResponse(
             message="Workspace registered successfully",
@@ -79,11 +91,32 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
             email=email,
             email_domain=domain,
             role="ADMIN",
-            is_active=True,
-            next_step="LOGIN"
+            is_active=False,
+            next_step="VERIFY_EMAIL"
+        )
+
+        html = render_template(
+            "email_otp.html",
+            first_name=data.full_name.split()[0],
+            workspace_name=data.tenant_name,
+            otp_code=otp
         )
 
         db.commit()
+
+        try:
+            send_email(
+                email,
+                "Verify your SNIP_ALPHA email",
+                f"Your verification code is {otp}. It expires in 10 minutes.",
+                html
+            )
+        except RuntimeError:
+            raise HTTPException(
+                status_code=503,
+                detail="Registration saved. Email delivery failed. Request a new code."
+            )
+
         return response
 
     except IntegrityError:
