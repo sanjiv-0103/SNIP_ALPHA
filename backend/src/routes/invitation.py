@@ -1,4 +1,4 @@
-
+from auth.rbac import require_role,has_permission
 from datetime import datetime,timedelta,timezone
 from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy import select
@@ -12,26 +12,27 @@ from schemas.invitation import InviteRequest,InviteResponse,AcceptInviteRequest,
 router = APIRouter(prefix="/auth",tags=["Authentication"])
 
 @router.post("/invite",response_model=InviteResponse,status_code=201)
-def invite(data:InviteRequest,session:AuthSession=Depends(get_current_session),db:Session=Depends(get_db)):
-    admin = session.user
-    if admin.role.role_name!="ADMIN":
-        raise HTTPException(status_code=403,detail="Only Admin can invite users")
+def invite(data:InviteRequest,session:AuthSession=Depends(require_role("ADMIN","COORDINATOR")),db:Session=Depends(get_db)):
+    inviter = session.user
+    permission = f"users.create.{data.role.lower()}"
+    if not has_permission(session,permission,db):
+        raise HTTPException(status_code=403,detail="Insufficient permissions to invite this role")
     email = str(data.email).lower()
     domain = email.rsplit("@",1)[1]
-    if domain!=admin.tenant.email_domain:
+    if domain!=inviter.tenant.email_domain:
         raise HTTPException(status_code=400,detail="Email must belong to tenant domain")
-    if db.scalar(select(User).where(User.email==email,User.tenant_id==admin.tenant_id)):
+    if db.scalar(select(User).where(User.email==email,User.tenant_id==inviter.tenant_id)):
         raise HTTPException(status_code=409,detail="User already exists")
     role = db.scalar(select(Role).where(
-        Role.tenant_id==admin.tenant_id,Role.role_name==data.role
+        Role.tenant_id==inviter.tenant_id,Role.role_name==data.role
     ))
     if not role:
         raise HTTPException(status_code=400,detail="Invalid role")
     token = create_refresh_token()
     now = datetime.now(timezone.utc)
     invitation = Invitation(
-        tenant_id=admin.tenant_id,
-        invited_by=admin.user_id,
+        tenant_id=inviter.tenant_id,
+        invited_by=inviter.user_id,
         full_name=data.full_name,
         email=email,
         role_id=role.role_id,
