@@ -241,3 +241,41 @@ class Invitation(Base):
         CheckConstraint("expires_at > created_at"),
         CheckConstraint("accepted_at IS NULL OR revoked_at IS NULL")
     )
+
+class LoginOTP(Base):
+    __tablename__ = "login_otps"
+
+    otp_id:Mapped[int] = mapped_column(primary_key=True)
+    user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),index=True)
+    code_hash:Mapped[str] = mapped_column(String(64))
+    failed_attempts:Mapped[int] = mapped_column(Integer,default=0)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    invalidated_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("failed_attempts BETWEEN 0 AND 5"),
+        CheckConstraint("expires_at > created_at"),
+        CheckConstraint("used_at IS NULL OR invalidated_at IS NULL")
+    )
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    reset_id:Mapped[int] = mapped_column(primary_key=True)
+    user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),index=True)
+    reset_type:Mapped[str] = mapped_column(String(20))
+    token_hash:Mapped[str] = mapped_column(String(64))
+    failed_attempts:Mapped[int] = mapped_column(Integer,default=0)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    invalidated_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("reset_type IN ('OTP','MAGIC_LINK')"),
+        CheckConstraint("failed_attempts BETWEEN 0 AND 5"),
+        CheckConstraint("expires_at > created_at"),
+        CheckConstraint("used_at IS NULL OR invalidated_at IS NULL")
+    )
