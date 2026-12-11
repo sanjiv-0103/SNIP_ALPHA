@@ -67,3 +67,13 @@ class TokenResponse(BaseModel):
     refresh_token:str
     token_type:str="bearer"
     expires_in:int
+
+class UserResponse(BaseModel):
+    user_id:int
+    user_name:str
+    email:EmailStr
+    tenant_id:int
+    role:str
+
+class RefreshRequest(BaseModel):
+    refresh_token:SecretStr = Field(min_length=1,max_length=128)

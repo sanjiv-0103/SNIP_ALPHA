@@ -10,8 +10,13 @@ from datetime import datetime,timedelta,timezone
 from .database import AuthSession,RefreshToken
 from .schemas import LoginRequest,TokenResponse
 from .security import verify_password,create_access_token,create_refresh_token,hash_token,DUMMY_HASH,ACCESS_TOKEN_MINUTES,REFRESH_TOKEN_DAYS
+import jwt
+from fastapi.security import HTTPBearer,HTTPAuthorizationCredentials
+from .schemas import UserResponse,RefreshRequest
+from .security import decode_access_token
 
 router = APIRouter(prefix="/auth",tags=["Authentication"])
+bearer = HTTPBearer(auto_error=False)
 
 MEMBER_PERMISSIONS = [
     "links.create","links.read","links.update.own",
@@ -134,6 +139,79 @@ def login(data:LoginRequest,db:Session=Depends(get_db)):
         db.commit()
 
         return TokenResponse(access_token=access,refresh_token=refresh,expires_in=ACCESS_TOKEN_MINUTES*60)
+    except Exception:
+        db.rollback()
+        raise
+
+def session_valid(session,now):
+    if not session or session.revoked_at is not None or session.expires_at<=now:
+        return False
+    user = session.user
+    return bool(user and user.is_active and user.tenant.is_active
+        and user.authentication and not user.authentication.must_change_password
+        and not user.authentication.is_temporary_password)
+
+def get_current_session(credentials:HTTPAuthorizationCredentials=Depends(bearer),db:Session=Depends(get_db)):
+    error = HTTPException(status_code=401,detail="Invalid or expired access token",headers={"WWW-Authenticate":"Bearer"})
+    if not credentials:
+        raise error
+    try:
+        payload = decode_access_token(credentials.credentials)
+        user_id = int(payload["sub"])
+        session_id = int(payload["sid"])
+        tenant_id = int(payload["tenant_id"])
+    except (jwt.InvalidTokenError,ValueError,TypeError,KeyError):
+        raise error
+    session = db.get(AuthSession,session_id)
+    now = datetime.now(timezone.utc)
+    if not session_valid(session,now):
+        raise error
+    if session.user_id!=user_id or session.user.tenant_id!=tenant_id:
+        raise error
+    return session
+
+@router.get("/me",response_model=UserResponse)
+def me(session:AuthSession=Depends(get_current_session)):
+    user = session.user
+    return UserResponse(
+        user_id=user.user_id,
+        user_name=user.user_name,
+        email=user.email,
+        tenant_id=user.tenant_id,
+        role=user.role.role_name
+    )
+
+@router.post("/refresh",response_model=TokenResponse)
+def refresh(data:RefreshRequest,db:Session=Depends(get_db)):
+    hashed = hash_token(data.refresh_token.get_secret_value())
+    error = HTTPException(status_code=401,detail="Invalid or expired refresh token")
+    session_id = db.scalar(select(RefreshToken.session_id).where(
+        RefreshToken.token_hash==hashed
+    ))
+    if session_id is None:
+        raise error
+    session = db.scalar(select(AuthSession).where(
+        AuthSession.session_id==session_id
+    ).with_for_update())
+    token = db.scalar(select(RefreshToken).where(
+        RefreshToken.token_hash==hashed
+    ).with_for_update())
+    now = datetime.now(timezone.utc)
+    if not token or token.revoked_at is not None or token.expires_at<=now:
+        raise error
+    if not session_valid(session,now):
+        raise error
+    try:
+        user = session.user
+        access = create_access_token(user.user_id,user.tenant_id,session.session_id)
+        new_refresh = create_refresh_token()
+        token.revoked_at = now
+        session.last_activity_at = now
+
+        db.add(RefreshToken(session_id=session.session_id,token_hash=hash_token(new_refresh),expires_at=session.expires_at))
+        db.commit()
+        return TokenResponse(access_token=access,refresh_token=new_refresh,expires_in=ACCESS_TOKEN_MINUTES*60)
+
     except Exception:
         db.rollback()
         raise

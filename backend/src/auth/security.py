@@ -39,3 +39,14 @@ def create_refresh_token():
     return secrets.token_urlsafe(32)
 def hash_token(token:str):
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def decode_access_token(token:str):
+    payload = jwt.decode(
+        token,SECRET_KEY,algorithms=[ALGORITHM],
+        issuer="SNIP_ALPHA",audience="SNIP_ALPHA_API",
+        options={"require":["sub","exp","iat","iss","aud","sid","tenant_id","type","jti"]}
+    )
+    if payload["type"]!="access":
+        raise jwt.InvalidTokenError("Invalid token type")
+    return payload
