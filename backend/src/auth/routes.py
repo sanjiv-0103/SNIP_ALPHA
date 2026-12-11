@@ -1,5 +1,5 @@
 from fastapi import APIRouter,Depends,HTTPException
-from sqlalchemy import select
+from sqlalchemy import select,update
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.postgresql import insert
@@ -212,6 +212,23 @@ def refresh(data:RefreshRequest,db:Session=Depends(get_db)):
         db.commit()
         return TokenResponse(access_token=access,refresh_token=new_refresh,expires_in=ACCESS_TOKEN_MINUTES*60)
 
+    except Exception:
+        db.rollback()
+        raise
+
+@router.post("/logout")
+def logout(session:AuthSession=Depends(get_current_session),db:Session=Depends(get_db)):
+    try:
+        session = db.scalar(select(AuthSession).where(AuthSession.session_id==session.session_id).with_for_update().execution_options(populate_existing=True))
+        now = datetime.now(timezone.utc)
+        if session.revoked_at is None:
+            session.revoked_at = now
+        db.execute(update(RefreshToken).where(
+            RefreshToken.session_id==session.session_id,
+            RefreshToken.revoked_at.is_(None)
+        ).values(revoked_at=now))
+        db.commit()
+        return {"message":"Logout successful"}
     except Exception:
         db.rollback()
         raise
