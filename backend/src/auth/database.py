@@ -218,3 +218,26 @@ class AuthSession(Base):
 
     user = relationship("User",back_populates="sessions")
     refresh_tokens = relationship("RefreshToken",back_populates="session")
+
+class Invitation(Base):
+    __tablename__ = "invitations"
+
+    invitation_id:Mapped[int] = mapped_column(primary_key=True)
+    tenant_id:Mapped[int] = mapped_column(ForeignKey("tenants.tenant_id"),index=True)
+    invited_by:Mapped[int] = mapped_column(Integer)
+    full_name:Mapped[str] = mapped_column(String(100))
+    email:Mapped[str] = mapped_column(String(254))
+    role_id:Mapped[int] = mapped_column(Integer)
+    token_hash:Mapped[str] = mapped_column(String(64),unique=True)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    revoked_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id","invited_by"],["users.tenant_id","users.user_id"]),
+        ForeignKeyConstraint(["tenant_id","role_id"],["roles.tenant_id","roles.role_id"]),
+        CheckConstraint("email = lower(email)"),
+        CheckConstraint("expires_at > created_at"),
+        CheckConstraint("accepted_at IS NULL OR revoked_at IS NULL")
+    )
