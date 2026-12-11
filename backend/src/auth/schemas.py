@@ -1,0 +1,59 @@
+from pydantic import BaseModel,EmailStr,Field,field_validator,SecretStr,StrictBool
+
+PERSONAL_DOMAINS = {
+    "gmail.com","yahoo.com","outlook.com","hotmail.com",
+    "icloud.com","aol.com","live.com","proton.me","protonmail.com"
+}
+
+class RegisterRequest(BaseModel):
+    full_name:str = Field(min_length=2,max_length=100)
+    email:EmailStr
+    tenant_name:str = Field(min_length=2,max_length=100)
+    password:SecretStr = Field(min_length=12,max_length=128)
+    accept_terms:StrictBool
+
+    @field_validator("full_name","tenant_name",mode="before")
+    @classmethod
+    def clean_name(cls,value):
+        return value.strip() if isinstance(value,str) else value
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls,value):
+        email = value.lower()
+        domain = email.rsplit("@",1)[1]
+        if domain in PERSONAL_DOMAINS:
+            raise ValueError("Use your company email address")
+        return email
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls,value):
+        pwd = value.get_secret_value()
+        if not any(c.isupper() for c in pwd):
+            raise ValueError("Password must contain an uppercase letter")
+        if not any(c.islower() for c in pwd):
+            raise ValueError("Password must contain a lowercase letter")
+        if not any(c.isdigit() for c in pwd):
+            raise ValueError("Password must contain a number")
+        if not any(not c.isalnum() and not c.isspace() for c in pwd):
+            raise ValueError("Password must contain a special character")
+        return value
+
+    @field_validator("accept_terms")
+    @classmethod
+    def validate_terms(cls,value):
+        if not value:
+            raise ValueError("Terms and conditions must be accepted")
+        return value
+
+class RegisterResponse(BaseModel):
+    message:str
+    tenant_id:int
+    user_id:int
+    tenant_name:str
+    email:EmailStr
+    email_domain:str
+    role:str
+    is_active:bool
+    next_step:str
