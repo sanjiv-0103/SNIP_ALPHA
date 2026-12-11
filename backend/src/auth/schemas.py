@@ -31,13 +31,13 @@ class RegisterRequest(BaseModel):
     def validate_password(cls,value):
         pwd = value.get_secret_value()
         if not any(c.isupper() for c in pwd):
-            raise ValueError("Password must contain an uppercase letter")
+            raise ValueError("Password must contain an Uppercase letter")
         if not any(c.islower() for c in pwd):
-            raise ValueError("Password must contain a lowercase letter")
+            raise ValueError("Password must contain a lowerCase letter")
         if not any(c.isdigit() for c in pwd):
             raise ValueError("Password must contain a number")
         if not any(not c.isalnum() and not c.isspace() for c in pwd):
-            raise ValueError("Password must contain a special character")
+            raise ValueError("Password must contain a SPEcial character")
         return value
 
     @field_validator("accept_terms")
@@ -57,3 +57,13 @@ class RegisterResponse(BaseModel):
     role:str
     is_active:bool
     next_step:str
+
+class LoginRequest(BaseModel):
+    email:EmailStr
+    password:SecretStr = Field(min_length=1,max_length=128)
+
+class TokenResponse(BaseModel):
+    access_token:str
+    refresh_token:str
+    token_type:str="bearer"
+    expires_in:int
