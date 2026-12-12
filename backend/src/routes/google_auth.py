@@ -16,6 +16,11 @@ from services.authentication_service import validate_account,validate_mfa
 from services.google_auth_service import link_google_account
 from config.settings import GOOGLE_LINK_REDIRECT_URI,OAUTH_TRANSACTION_TTL
 from authlib.integrations.starlette_client import OAuth,OAuthError
+from auth.database import User
+from auth.session_manager import create_google_login,consume_google_login
+from schemas.google_auth import GoogleLoginRequest
+from services.google_auth_service import find_google_user,google_login
+from fastapi.responses import Response
 from config.settings import (
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
@@ -35,19 +40,6 @@ oauth.register(
 
 @router.get("",response_class=HTMLResponse)
 def home(request:Request):
-    user=request.session.get("google_user")
-    if user:
-        name=escape(user["name"])
-        email=escape(user["email"])
-        csrf=escape(request.session["google_csrf"])
-        return f"""
-        <h1>Welcome to SNIP_ALPHA</h1>
-        <p>Hello {name} ({email})!</p>
-        <form method="post" action="/auth/google/logout">
-            <input type="hidden" name="csrf" value="{csrf}">
-            <button type="submit">Logout</button>
-        </form>
-        """
     return """
     <h1>SNIP_ALPHA</h1>
     <a href="/auth/google/login">Sign in with Google</a>
@@ -63,7 +55,8 @@ async def login(request:Request):
         raise HTTPException(502,"Unable to connect to Google")
 
 @router.get("/callback")
-async def callback(request:Request):
+@router.get("/callback")
+async def callback(request:Request,db:Session=Depends(get_db)):
     try:
         token=await oauth.google.authorize_access_token(request)
     except OAuthError:
@@ -71,31 +64,71 @@ async def callback(request:Request):
     except httpx.HTTPError:
         raise HTTPException(502,"Google token exchange failed")
 
-    user=token.get("userinfo")
-    if not user or not user.get("sub") or not user.get("email"):
-        raise HTTPException(400,"Invalid Google user information")
+    claims=token.get("userinfo")
+    if not claims:
+        raise HTTPException(400,"Invalid Google identity")
 
-    if user.get("email_verified") is not True:
-        raise HTTPException(403,"Google email is not verified")
+    user=find_google_user(claims,db)
+    validate_account(user)
 
-    request.session["google_user"]={
-        "sub":user["sub"],
-        "name":user.get("name") or user["email"],
-        "email":user["email"]
-    }
-    request.session["google_csrf"]=secrets.token_urlsafe(32)
-    return RedirectResponse("/auth/google",status_code=303)
+    ticket,binder=create_google_login(
+        user.user_id,
+        user.authentication.credential_version
+    )
+    required=user.role.role_name=="ADMIN" or bool(
+        user.mfa and user.mfa.is_enabled
+    )
+    response=JSONResponse(
+        {
+            "message":"Google identity verified",
+            "mfa_required":required,
+            "next_step":"/auth/google/complete"
+        },
+        headers={"Cache-Control":"no-store"}
+    )
+    response.set_cookie(
+        "google_ticket",
+        ticket,
+        max_age=300,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/auth/google"
+    )
+    response.set_cookie(
+        "google_binder",
+        binder,
+        max_age=300,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/auth/google"
+    )
+    return response
 
-@router.post("/logout")
-async def logout(request:Request):
-    form=await request.form()
-    csrf=form.get("csrf")
-    expected=request.session.get("google_csrf")
-    if not isinstance(csrf,str) or not expected or not secrets.compare_digest(csrf,expected):
-        raise HTTPException(403,"Invalid logout request")
-    request.session.pop("google_user",None)
-    request.session.pop("google_csrf",None)
-    return RedirectResponse("/auth/google",status_code=303)
+@router.post("/cancel")
+def cancel(request:Request):
+    ticket=request.cookies.get("google_ticket")
+    binder=request.cookies.get("google_binder")
+
+    if ticket and binder:
+        try:
+            consume_google_login(ticket,binder)
+        except HTTPException:
+            pass
+
+    response=JSONResponse({"message":"Google login cancelled"})
+
+    for key in ("google_ticket","google_binder"):
+        response.delete_cookie(
+            key,
+            path="/auth/google",
+            secure=True,
+            httponly=True,
+            samesite="lax"
+        )
+
+    return response
 
 @router.post("/link")
 async def link(
@@ -151,7 +184,6 @@ async def link(
 
     return response
 
-
 @router.get("/link/callback")
 async def link_callback(
     request:Request,
@@ -203,5 +235,48 @@ async def link_callback(
         httponly=True,
         samesite="lax"
     )
+
+    return response
+
+@router.post("/complete")
+def complete(
+    data:GoogleLoginRequest,
+    request:Request,
+    db:Session=Depends(get_db)
+):
+    ticket=request.cookies.get("google_ticket")
+    binder=request.cookies.get("google_binder")
+
+    if not ticket or not binder:
+        raise HTTPException(401,"Google login required")
+
+    tx=consume_google_login(ticket,binder)
+    user=db.get(User,tx["user_id"])
+
+    validate_account(user)
+
+    if user.authentication.credential_version!=tx["version"]:
+        raise HTTPException(403,"Account credentials changed")
+
+    tokens=google_login(
+        user,
+        data.mfa_code,
+        db,
+        request.client.host if request.client else None
+    )
+
+    response=JSONResponse(
+        tokens,
+        headers={"Cache-Control":"no-store"}
+    )
+
+    for key in ("google_ticket","google_binder"):
+        response.delete_cookie(
+            key,
+            path="/auth/google",
+            secure=True,
+            httponly=True,
+            samesite="lax"
+        )
 
     return response

@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from auth.database import User,OAuthAccount
 from config.settings import VALID_ISSUERS
 from services.audit_service import create_audit
+from services.authentication_service import complete_login
 
 def google_identity(claims):
     issuer=claims.get("iss")
@@ -80,3 +81,18 @@ def link_google_account(user:User,claims,db:Session):
         db.rollback()
         raise HTTPException(409,"Google account cannot be linked")
     return {"message":"Google account linked successfully"}
+
+def google_login(user,mfa_code,db,ip_address=None):
+    try:
+        return complete_login(user,mfa_code,"GOOGLE",db,ip_address)
+    except HTTPException as exc:
+        db.rollback()
+        create_audit(
+            db,user.tenant_id,user.user_id,
+            "LOGIN_FAILED",
+            target_user_id=user.user_id,
+            reason=f"GOOGLE: {exc.detail}",
+            ip_address=ip_address
+        )
+        db.commit()
+        raise
