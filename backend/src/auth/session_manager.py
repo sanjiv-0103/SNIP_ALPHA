@@ -1,4 +1,3 @@
-
 import secrets
 import time
 from threading import Lock
@@ -7,6 +6,7 @@ from config.settings import OAUTH_TRANSACTION_TTL
 
 transactions={}
 pending_logins={}
+oidc_transactions={}
 lock=Lock()
 MAX_TRANSACTIONS=1000
 LOGIN_TTL=300
@@ -67,3 +67,33 @@ def consume_google_login(ticket,binder):
         if not binder or not secrets.compare_digest(binder,tx["binder"]):
             raise HTTPException(400,"Invalid login session")
         return pending_logins.pop(ticket)
+
+def create_oidc_transaction(state,nonce,verifier,redirect_uri):
+    binder=secrets.token_urlsafe(32)
+    now=time.monotonic()
+    with lock:
+        expired=[key for key,tx in oidc_transactions.items() if tx["expiry"]<=now]
+        for key in expired:
+            oidc_transactions.pop(key,None)
+        if len(oidc_transactions)>=MAX_TRANSACTIONS:
+            raise HTTPException(503,"Too many pending OIDC requests")
+        if state in oidc_transactions:
+            raise HTTPException(409,"Duplicate OIDC transaction")
+        oidc_transactions[state]={
+            "nonce":nonce,
+            "code_verifier":verifier,
+            "redirect_uri":redirect_uri,
+            "binder":binder,
+            "expiry":now+OAUTH_TRANSACTION_TTL
+        }
+    return binder
+
+def consume_oidc_transaction(state,binder):
+    with lock:
+        tx=oidc_transactions.get(state)
+        if not tx or tx["expiry"]<=time.monotonic():
+            oidc_transactions.pop(state,None)
+            raise HTTPException(400,"Invalid or expired OIDC transaction")
+        if not binder or not secrets.compare_digest(binder,tx["binder"]):
+            raise HTTPException(400,"Invalid OIDC browser session")
+        return oidc_transactions.pop(state)

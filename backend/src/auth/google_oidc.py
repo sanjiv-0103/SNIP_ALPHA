@@ -1,0 +1,65 @@
+import secrets
+import hashlib
+import base64
+import httpx
+from urllib.parse import urlencode,urlsplit
+from fastapi import HTTPException
+from config.settings import GOOGLE_CLIENT_ID,GOOGLE_OIDC_REDIRECT_URI,GOOGLE_DISCOVERY_URL,GOOGLE_SCOPES,VALID_ISSUERS
+
+async def get_google_metadata():
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response=await client.get(GOOGLE_DISCOVERY_URL)
+            response.raise_for_status()
+            metadata=response.json()
+    except (httpx.HTTPError,ValueError):
+        raise HTTPException(502,"Unable to retrieve Google metadata")
+
+    if not isinstance(metadata,dict):
+        raise HTTPException(502,"Invalid Google metadata")
+    if metadata.get("issuer") not in VALID_ISSUERS:
+        raise HTTPException(502,"Invalid Google issuer")
+    endpoints={
+        "authorization_endpoint":{"accounts.google.com"},
+        "token_endpoint":{"oauth2.googleapis.com"},
+        "userinfo_endpoint":{"openidconnect.googleapis.com"},
+        "jwks_uri":{"www.googleapis.com"}
+    }
+    for key,hosts in endpoints.items():
+        value=metadata.get(key)
+        if not isinstance(value,str):
+            raise HTTPException(502,"Missing Google endpoint")
+        url=urlsplit(value)
+        if url.scheme!="https" or url.hostname not in hosts or url.username or url.password:
+            raise HTTPException(502,"Invalid Google endpoint")
+
+    if "S256" not in metadata.get("code_challenge_methods_supported",[]):
+        raise HTTPException(502,"Google PKCE support unavailable")
+
+    return metadata
+
+def generate_state():
+    return secrets.token_urlsafe(32)
+
+def generate_nonce():
+    return secrets.token_urlsafe(32)
+
+def generate_pkce():
+    verifier=secrets.token_urlsafe(64)
+    digest=hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge=base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    return verifier,challenge
+
+def build_authorization_url(metadata,state,nonce,challenge):
+    params={
+        "client_id":GOOGLE_CLIENT_ID,
+        "redirect_uri":GOOGLE_OIDC_REDIRECT_URI,
+        "response_type":"code",
+        "scope":GOOGLE_SCOPES,
+        "state":state,
+        "nonce":nonce,
+        "code_challenge":challenge,
+        "code_challenge_method":"S256",
+        "prompt":"select_account"
+    }
+    return metadata["authorization_endpoint"]+"?"+urlencode(params)
