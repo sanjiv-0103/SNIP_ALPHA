@@ -50,6 +50,7 @@ class User(Base):
     mfa = relationship("UserMFA",back_populates="user",uselist=False)
     sessions = relationship("AuthSession",back_populates="user")
     email_verifications = relationship("EmailVerification",back_populates="user")
+    oauth_accounts=relationship("OAuthAccount",back_populates="user")
 
 
 class Tenant(Base):
@@ -279,3 +280,18 @@ class PasswordResetToken(Base):
         CheckConstraint("expires_at > created_at"),
         CheckConstraint("used_at IS NULL OR invalidated_at IS NULL")
     )
+
+class OAuthAccount(Base):
+    __tablename__="oauth_accounts"
+    oauth_id:Mapped[int]=mapped_column(Integer,primary_key=True)
+    user_id:Mapped[int]=mapped_column(ForeignKey("users.user_id"),nullable=False)
+    provider:Mapped[str]=mapped_column(String(50),nullable=False)
+    issuer:Mapped[str]=mapped_column(String(255),nullable=False)
+    subject:Mapped[str]=mapped_column(String(255),nullable=False)
+    email:Mapped[str]=mapped_column(String(254),nullable=False)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),server_default=func.now())
+    __table_args__=(
+        UniqueConstraint("issuer","subject"),
+        UniqueConstraint("user_id","provider")
+    )
+    user=relationship("User",back_populates="oauth_accounts")

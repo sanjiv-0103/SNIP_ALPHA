@@ -6,8 +6,20 @@ from routes.session import router as session_router
 from routes.invitation import router as invitation_router
 from routes.verification import router as verification_router
 from routes.mfa import router as mfa_router
+from starlette.middleware.sessions import SessionMiddleware
+from config.settings import SESSION_SECRET_KEY,OAUTH_SESSION_TTL
+from routes.google_auth import router as google_auth_router
 
 app = FastAPI()
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=SESSION_SECRET_KEY,
+    session_cookie="snip_oauth_session",
+    max_age=OAUTH_SESSION_TTL,
+    same_site="lax",
+    https_only=True
+)
 
 app.include_router(register_router)
 app.include_router(login_router)
@@ -16,6 +28,7 @@ app.include_router(invitation_router)
 app.include_router(verification_router)
 app.include_router(mfa_router)
 app.include_router(password_reset_router)
+app.include_router(google_auth_router)
 
 @app.get("/")
 def home():
