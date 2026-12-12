@@ -138,3 +138,19 @@ def validate_userinfo(claims,userinfo):
         "name":userinfo.get("name"),
         "picture":userinfo.get("picture")
     }
+
+async def revoke_google_token(token):
+    if not token:
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response=await client.post(
+                "https://oauth2.googleapis.com/revoke",
+                data={"token":token},
+                headers={
+                    "Content-Type":"application/x-www-form-urlencoded"
+                }
+            )
+        return response.status_code==200
+    except httpx.HTTPError:
+        return False

@@ -97,3 +97,39 @@ def consume_oidc_transaction(state,binder):
         if not binder or not secrets.compare_digest(binder,tx["binder"]):
             raise HTTPException(400,"Invalid OIDC browser session")
         return oidc_transactions.pop(state)
+
+oidc_pending_logins={}
+
+def create_oidc_login(user_id,version,provider_token):
+    ticket=secrets.token_urlsafe(32)
+    binder=secrets.token_urlsafe(32)
+    now=time.monotonic()
+    with lock:
+        expired=[
+            key for key,tx in oidc_pending_logins.items()
+            if tx["expiry"]<=now
+        ]
+        for key in expired:
+            oidc_pending_logins.pop(key,None)
+        if len(oidc_pending_logins)>=MAX_TRANSACTIONS:
+            raise HTTPException(503,"Too many pending OIDC logins")
+        oidc_pending_logins[ticket]={
+            "user_id":user_id,
+            "version":version,
+            "provider_token":provider_token,
+            "binder":binder,
+            "expiry":now+LOGIN_TTL
+        }
+    return ticket,binder
+
+def consume_oidc_login(ticket,binder):
+    with lock:
+        tx=oidc_pending_logins.get(ticket)
+        if not tx or tx["expiry"]<=time.monotonic():
+            oidc_pending_logins.pop(ticket,None)
+            raise HTTPException(400,"Invalid or expired OIDC login")
+        if not binder or not binder.isascii():
+            raise HTTPException(400,"Invalid OIDC browser session")
+        if not secrets.compare_digest(binder,tx["binder"]):
+            raise HTTPException(400,"Invalid OIDC browser session")
+        return oidc_pending_logins.pop(ticket)

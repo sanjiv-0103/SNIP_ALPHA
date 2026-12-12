@@ -82,16 +82,16 @@ def link_google_account(user:User,claims,db:Session):
         raise HTTPException(409,"Google account cannot be linked")
     return {"message":"Google account linked successfully"}
 
-def google_login(user,mfa_code,db,ip_address=None):
+def google_login(user,mfa_code,db,ip_address=None,method="GOOGLE"):
     try:
-        return complete_login(user,mfa_code,"GOOGLE",db,ip_address)
+        return complete_login(user,mfa_code,method,db,ip_address)
     except HTTPException as exc:
         db.rollback()
         create_audit(
             db,user.tenant_id,user.user_id,
             "LOGIN_FAILED",
             target_user_id=user.user_id,
-            reason=f"GOOGLE: {exc.detail}",
+            reason=f"{method}: {exc.detail}",
             ip_address=ip_address
         )
         db.commit()

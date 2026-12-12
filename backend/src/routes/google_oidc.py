@@ -1,23 +1,41 @@
-import re
-from fastapi import APIRouter,Request,HTTPException
+from fastapi import APIRouter,Request,HTTPException,Depends
 from fastapi.responses import HTMLResponse,RedirectResponse,JSONResponse
-from auth.google_oidc import get_google_metadata,generate_state,generate_nonce,generate_pkce,build_authorization_url,exchange_code,get_userinfo,validate_userinfo
-from auth.token_validator import validate_id_token
-from auth.session_manager import create_oidc_transaction,consume_oidc_transaction
-from config.settings import GOOGLE_OIDC_REDIRECT_URI,OAUTH_TRANSACTION_TTL
-
-router=APIRouter(
-    prefix="/auth/oidc",
-    tags=["Manual Google OIDC"]
+from sqlalchemy.orm import Session
+from auth.database import get_db
+from schemas.google_auth import GoogleLoginRequest
+from auth.oidc_cookies import (
+    set_transaction_cookie,
+    get_transaction_binder,
+    clear_transaction_cookie,
+    set_login_cookies,
+    get_login_cookies,
+    clear_login_cookies
 )
+from services.oidc_service import (
+    validate_state,
+    start_oidc_login,
+    process_oidc_callback,
+    complete_oidc_login,
+    cancel_oidc_login,
+    revoke_oidc_login
+)
+
+router=APIRouter(prefix="/auth/oidc",tags=["Manual Google OIDC"])
+
+def json_response(data,status=200):
+    return JSONResponse(
+        data,status_code=status,
+        headers={"Cache-Control":"no-store"}
+    )
+
+def error_response(exc):
+    return json_response({"detail":exc.detail},exc.status_code)
 
 @router.get("",response_class=HTMLResponse)
 def home():
     return """
     <html>
-        <head>
-            <title>SNIP_ALPHA Manual OIDC</title>
-        </head>
+        <head><title>SNIP_ALPHA Manual OIDC</title></head>
         <body>
             <h1>SNIP_ALPHA</h1>
             <h2>Manual Google OIDC Authentication</h2>
@@ -28,101 +46,63 @@ def home():
 
 @router.get("/login")
 async def login():
-    metadata=await get_google_metadata()
-    state=generate_state()
-    nonce=generate_nonce()
-    verifier,challenge=generate_pkce()
-    binder=create_oidc_transaction(
-        state,nonce,verifier,GOOGLE_OIDC_REDIRECT_URI
-    )
-    url=build_authorization_url(
-        metadata,state,nonce,challenge
-    )
+    url,state,binder=await start_oidc_login()
     response=RedirectResponse(
-        url=url,
-        status_code=302,
+        url,status_code=302,
         headers={"Cache-Control":"no-store"}
     )
-    response.set_cookie(
-        key=f"oidc_{state}",
-        value=binder,
-        max_age=OAUTH_TRANSACTION_TTL,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/auth/oidc/callback"
-    )
-    return response
+    return set_transaction_cookie(response,state,binder)
 
 @router.get("/callback")
-async def callback(request:Request):
+async def callback(request:Request,db:Session=Depends(get_db)):
     state=request.query_params.get("state")
+    try:
+        validate_state(state)
+    except HTTPException as exc:
+        return error_response(exc)
 
-    if not state or not re.fullmatch(r"[A-Za-z0-9_-]{43}",state):
-        raise HTTPException(
-            400,
-            "Invalid or missing state",
-            headers={"Cache-Control":"no-store"}
-        )
-    cookie_name=f"oidc_{state}"
-    binder=request.cookies.get(cookie_name)
-
-    if not binder:
-        raise HTTPException(
-            400,
-            "Missing OIDC browser session",
-            headers={"Cache-Control":"no-store"}
-        )
+    binder=get_transaction_binder(request,state)
+    code=request.query_params.get("code")
+    error=request.query_params.get("error")
 
     try:
-        tx=consume_oidc_transaction(state,binder)
-
-        if request.query_params.get("error"):
-            raise HTTPException(400,"Google authorization denied")
-
-        code=request.query_params.get("code")
-
-        if not code:
-            raise HTTPException(400,"Authorization code missing")
-
-        metadata=await get_google_metadata()
-        tokens=await exchange_code(
-            metadata,
-            code,
-            tx["code_verifier"],
-            tx["redirect_uri"]
+        result,ticket,login_binder=await process_oidc_callback(
+            state,binder,code,error,db
         )
-        claims=await validate_id_token(
-            tokens["id_token"],
-            tx["nonce"],
-            metadata,
-            tokens["access_token"]
-        )
-        userinfo=await get_userinfo(
-            metadata,
-            tokens["access_token"]
-        )
-        identity=validate_userinfo(claims,userinfo)
-        response=JSONResponse(
-            {
-                "message":"Google identity validated successfully",
-                "identity_validated":True,
-                "identity":identity,
-                "next_step":"SNIP_ALPHA session integration"
-            },
-            headers={"Cache-Control":"no-store"}
-        )
+        response=json_response(result)
+        set_login_cookies(response,ticket,login_binder)
     except HTTPException as exc:
-        response=JSONResponse(
-            {"detail":exc.detail},
-            status_code=exc.status_code,
-            headers={"Cache-Control":"no-store"}
-        )
-    response.delete_cookie(
-        key=cookie_name,
-        path="/auth/oidc/callback",
-        secure=True,
-        httponly=True,
-        samesite="lax"
-    )
-    return response
+        response=error_response(exc)
+
+    return clear_transaction_cookie(response,state)
+
+@router.post("/complete")
+def complete(data:GoogleLoginRequest,request:Request,db:Session=Depends(get_db)):
+    ticket,binder=get_login_cookies(request)
+    ip=request.client.host if request.client else None
+
+    try:
+        tokens=complete_oidc_login(ticket,binder,data.mfa_code,db,ip)
+        response=json_response(tokens)
+    except HTTPException as exc:
+        response=error_response(exc)
+
+    return clear_login_cookies(response)
+
+@router.post("/cancel")
+def cancel(data:GoogleLoginRequest,request:Request):
+    ticket,binder=get_login_cookies(request)
+    result=cancel_oidc_login(ticket,binder)
+    return clear_login_cookies(json_response(result))
+
+@router.post("/revoke")
+async def revoke(data:GoogleLoginRequest,request:Request):
+    ticket,binder=get_login_cookies(request)
+    try:
+        result=await revoke_oidc_login(ticket,binder)
+        status=200 if result["provider_revoked"] else 502
+        response=json_response(result,status)
+    except HTTPException as exc:
+        response=error_response(exc)
+
+    return clear_login_cookies(response)
