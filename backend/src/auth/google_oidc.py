@@ -4,7 +4,7 @@ import base64
 import httpx
 from urllib.parse import urlencode,urlsplit
 from fastapi import HTTPException
-from config.settings import GOOGLE_CLIENT_ID,GOOGLE_OIDC_REDIRECT_URI,GOOGLE_DISCOVERY_URL,GOOGLE_SCOPES,VALID_ISSUERS
+from config.settings import GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,GOOGLE_OIDC_REDIRECT_URI,GOOGLE_DISCOVERY_URL,GOOGLE_SCOPES,VALID_ISSUERS
 
 async def get_google_metadata():
     try:
@@ -63,3 +63,40 @@ def build_authorization_url(metadata,state,nonce,challenge):
         "prompt":"select_account"
     }
     return metadata["authorization_endpoint"]+"?"+urlencode(params)
+
+async def exchange_code(metadata,code,verifier,redirect_uri):
+    data={
+        "client_id":GOOGLE_CLIENT_ID,
+        "client_secret":GOOGLE_CLIENT_SECRET,
+        "code":code,
+        "code_verifier":verifier,
+        "redirect_uri":redirect_uri,
+        "grant_type":"authorization_code"
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response=await client.post(
+                metadata["token_endpoint"],
+                data=data,
+                headers={"Accept":"application/json"}
+            )
+    except httpx.HTTPError:
+        raise HTTPException(502,"Google token exchange unavailable")
+    if response.status_code==400:
+        raise HTTPException(400,"Google rejected authorization code")
+    if response.status_code!=200:
+        raise HTTPException(502,"Google token exchange failed")
+    try:
+        tokens=response.json()
+    except ValueError:
+        raise HTTPException(502,"Invalid Google token response")
+    if not isinstance(tokens,dict):
+        raise HTTPException(502,"Invalid Google token response")
+    if not isinstance(tokens.get("access_token"),str) or not tokens["access_token"]:
+        raise HTTPException(502,"Google access token missing")
+    if not isinstance(tokens.get("id_token"),str) or not tokens["id_token"]:
+        raise HTTPException(502,"Google ID token missing")
+    if str(tokens.get("token_type","")).lower()!="bearer":
+        raise HTTPException(502,"Invalid Google token type")
+    return tokens
