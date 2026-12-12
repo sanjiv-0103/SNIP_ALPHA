@@ -93,10 +93,48 @@ async def exchange_code(metadata,code,verifier,redirect_uri):
         raise HTTPException(502,"Invalid Google token response")
     if not isinstance(tokens,dict):
         raise HTTPException(502,"Invalid Google token response")
-    if not isinstance(tokens.get("access_token"),str) or not tokens["access_token"]:
-        raise HTTPException(502,"Google access token missing")
+    access_token=tokens.get("access_token")
+    if not isinstance(access_token,str) or not access_token or not access_token.isascii():
+        raise HTTPException(502,"Invalid Google access token")
     if not isinstance(tokens.get("id_token"),str) or not tokens["id_token"]:
         raise HTTPException(502,"Google ID token missing")
     if str(tokens.get("token_type","")).lower()!="bearer":
         raise HTTPException(502,"Invalid Google token type")
     return tokens
+
+async def get_userinfo(metadata,access_token):
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response=await client.get(
+                metadata["userinfo_endpoint"],
+                headers={
+                    "Authorization":f"Bearer {access_token}",
+                    "Accept":"application/json"
+                }
+            )
+            response.raise_for_status()
+            userinfo=response.json()
+    except (httpx.HTTPError,ValueError):
+        raise HTTPException(502,"Unable to retrieve Google UserInfo")
+    if not isinstance(userinfo,dict):
+        raise HTTPException(502,"Invalid Google UserInfo")
+    if not isinstance(userinfo.get("sub"),str) or not userinfo["sub"]:
+        raise HTTPException(401,"Google UserInfo subject missing")
+    return userinfo
+
+def validate_userinfo(claims,userinfo):
+    if claims["sub"]!=userinfo.get("sub"):
+        raise HTTPException(401,"Google UserInfo subject mismatch")
+    email=userinfo.get("email")
+    if not isinstance(email,str) or email.lower()!=claims["email"].lower():
+        raise HTTPException(401,"Google UserInfo email mismatch")
+    if userinfo.get("email_verified") is not True:
+        raise HTTPException(403,"Google UserInfo email not verified")
+    return {
+        "iss":"https://accounts.google.com",
+        "sub":claims["sub"],
+        "email":claims["email"].strip().lower(),
+        "email_verified":True,
+        "name":userinfo.get("name"),
+        "picture":userinfo.get("picture")
+    }

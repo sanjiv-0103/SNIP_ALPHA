@@ -1,7 +1,8 @@
 import re
 from fastapi import APIRouter,Request,HTTPException
 from fastapi.responses import HTMLResponse,RedirectResponse,JSONResponse
-from auth.google_oidc import get_google_metadata,generate_state,generate_nonce,generate_pkce,build_authorization_url,exchange_code
+from auth.google_oidc import get_google_metadata,generate_state,generate_nonce,generate_pkce,build_authorization_url,exchange_code,get_userinfo,validate_userinfo
+from auth.token_validator import validate_id_token
 from auth.session_manager import create_oidc_transaction,consume_oidc_transaction
 from config.settings import GOOGLE_OIDC_REDIRECT_URI,OAUTH_TRANSACTION_TTL
 
@@ -72,9 +73,10 @@ async def callback(request:Request):
             "Missing OIDC browser session",
             headers={"Cache-Control":"no-store"}
         )
-    tx=consume_oidc_transaction(state,binder)
 
     try:
+        tx=consume_oidc_transaction(state,binder)
+
         if request.query_params.get("error"):
             raise HTTPException(400,"Google authorization denied")
 
@@ -90,14 +92,23 @@ async def callback(request:Request):
             tx["code_verifier"],
             tx["redirect_uri"]
         )
+        claims=await validate_id_token(
+            tokens["id_token"],
+            tx["nonce"],
+            metadata,
+            tokens["access_token"]
+        )
+        userinfo=await get_userinfo(
+            metadata,
+            tokens["access_token"]
+        )
+        identity=validate_userinfo(claims,userinfo)
         response=JSONResponse(
             {
-                "message":"Authorization code exchanged successfully",
-                "access_token_received":bool(tokens.get("access_token")),
-                "id_token_received":bool(tokens.get("id_token")),
-                "refresh_token_received":bool(tokens.get("refresh_token")),
-                "identity_validated":False,
-                "next_step":"ID token and UserInfo validation"
+                "message":"Google identity validated successfully",
+                "identity_validated":True,
+                "identity":identity,
+                "next_step":"SNIP_ALPHA session integration"
             },
             headers={"Cache-Control":"no-store"}
         )
