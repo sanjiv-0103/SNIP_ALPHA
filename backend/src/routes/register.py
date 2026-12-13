@@ -38,8 +38,8 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
     email = str(data.email)
     domain = email.rsplit("@",1)[1]
 
-    if db.scalar(select(Tenant).where(Tenant.email_domain==domain)):
-        raise HTTPException(status_code=409,detail="Workspace domain already registered")
+    if db.scalar(select(User).where(User.email==email)):
+        raise HTTPException(status_code=409,detail="Email already registered")
 
     hashed = hash_password(data.password.get_secret_value())
 
@@ -121,8 +121,8 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
 
     except IntegrityError:
         db.rollback()
-        if db.scalar(select(Tenant).where(Tenant.email_domain==domain)):
-            raise HTTPException(status_code=409,detail="Workspace domain already registered")
+        if db.scalar(select(User).where(User.email==email)):
+            raise HTTPException(status_code=409,detail="Email already registered")
         raise HTTPException(status_code=500,detail="Registration could not be completed")
     except Exception:
         db.rollback()

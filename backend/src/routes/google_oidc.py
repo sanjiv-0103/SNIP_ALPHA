@@ -104,5 +104,5 @@ async def revoke(data:GoogleLoginRequest,request:Request):
         response=json_response(result,status)
     except HTTPException as exc:
         response=error_response(exc)
-
+        
     return clear_login_cookies(response)

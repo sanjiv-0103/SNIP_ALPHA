@@ -38,7 +38,7 @@ class User(Base):
     created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
 
     __table_args__ = (
-        UniqueConstraint("tenant_id","email"),
+        UniqueConstraint("email",name="uq_users_email"),
         UniqueConstraint("tenant_id","user_id"),
         ForeignKeyConstraint(["tenant_id","role_id"],["roles.tenant_id","roles.role_id"]),
         CheckConstraint("email = lower(email)"),
@@ -58,7 +58,7 @@ class Tenant(Base):
 
     tenant_id:Mapped[int] = mapped_column(Integer,primary_key=True)
     tenant_name:Mapped[str] = mapped_column(String(100),nullable=False)
-    email_domain:Mapped[str] = mapped_column(String(255),unique=True,nullable=False)
+    email_domain:Mapped[str] = mapped_column(String(255),nullable=False)
     is_active:Mapped[bool] = mapped_column(Boolean,default=False)
     verified_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
     created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
@@ -216,7 +216,7 @@ class AuthSession(Base):
     last_activity_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
     expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False)
     revoked_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
-
+    cookie_token_hash:Mapped[str|None]=mapped_column(String(64),unique=True,nullable=True)
     user = relationship("User",back_populates="sessions")
     refresh_tokens = relationship("RefreshToken",back_populates="session")
 
@@ -234,7 +234,8 @@ class Invitation(Base):
     expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True))
     accepted_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
     revoked_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
-
+    personal_note:Mapped[str|None]=mapped_column(String(500),nullable=True)
+    revoked_reason:Mapped[str|None]=mapped_column(String(500),nullable=True)
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id","invited_by"],["users.tenant_id","users.user_id"]),
         ForeignKeyConstraint(["tenant_id","role_id"],["roles.tenant_id","roles.role_id"]),

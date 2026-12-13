@@ -10,6 +10,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from config.settings import SESSION_SECRET_KEY,OAUTH_SESSION_TTL
 from routes.google_auth import router as google_auth_router
 from routes.google_oidc import router as google_oidc_router
+from routes.login_otp import router as login_otp_router
+from routes.classic_session import router as classic_session_router
 
 app = FastAPI()
 
@@ -31,6 +33,8 @@ app.include_router(mfa_router)
 app.include_router(password_reset_router)
 app.include_router(google_auth_router)
 app.include_router(google_oidc_router)
+app.include_router(login_otp_router)
+app.include_router(classic_session_router)
 
 @app.get("/")
 def home():

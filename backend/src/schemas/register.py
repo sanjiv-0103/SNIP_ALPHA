@@ -1,16 +1,16 @@
-
+import os
 from pydantic import BaseModel,EmailStr,Field,field_validator,SecretStr,StrictBool
 
-PERSONAL_DOMAINS = {
+PERSONAL_DOMAINS={
     "gmail.com","yahoo.com","outlook.com","hotmail.com",
     "icloud.com","aol.com","live.com","proton.me","protonmail.com"
 }
 
 class RegisterRequest(BaseModel):
-    full_name:str = Field(min_length=2,max_length=100)
+    full_name:str=Field(min_length=2,max_length=100)
     email:EmailStr
-    tenant_name:str = Field(min_length=2,max_length=100)
-    password:SecretStr = Field(min_length=12,max_length=128)
+    tenant_name:str=Field(min_length=2,max_length=100)
+    password:SecretStr=Field(min_length=12,max_length=128)
     accept_terms:StrictBool
 
     @field_validator("full_name","tenant_name",mode="before")
@@ -21,16 +21,20 @@ class RegisterRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_email(cls,value):
-        email = value.lower()
-        domain = email.rsplit("@",1)[1]
+        email=value.lower()
+        domain=email.rsplit("@",1)[1]
+        dev_mode=os.getenv("APP_ENV","production")=="development"
+        test_email=os.getenv("GOOGLE_TEST_EMAIL","").strip().lower()
+
         if domain in PERSONAL_DOMAINS:
-            raise ValueError("Use your company email address")
+            if not (dev_mode and email==test_email):
+                raise ValueError("Use your company email address")
         return email
 
     @field_validator("password")
     @classmethod
     def validate_password(cls,value):
-        pwd = value.get_secret_value()
+        pwd=value.get_secret_value()
         if not any(c.isupper() for c in pwd):
             raise ValueError("Password must contain an uppercase letter")
         if not any(c.islower() for c in pwd):

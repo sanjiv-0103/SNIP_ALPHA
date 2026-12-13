@@ -1,6 +1,6 @@
 from fastapi import HTTPException
 from sqlalchemy import select
-from auth.database import Tenant,User,UserMFA
+from auth.database import User,UserMFA
 from auth.security import verify_password,DUMMY_HASH
 from services.mfa_service import decrypt_secret,verify_totp
 from services.session_service import create_session
@@ -8,18 +8,9 @@ from services.audit_service import create_audit
 
 def find_user(email,db):
     email = str(email).lower()
-    domain = email.rsplit("@",1)[1]
-
-    tenant = db.scalar(select(Tenant).where(
-        Tenant.email_domain==domain
-    ))
-
-    if not tenant:
-        return None
 
     return db.scalar(select(User).where(
-        User.email==email,
-        User.tenant_id==tenant.tenant_id
+        User.email==email
     ))
 
 def validate_account(user):

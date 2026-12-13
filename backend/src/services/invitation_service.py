@@ -23,12 +23,12 @@ def check_permission(session,role,db):
     if not has_permission(session,f"users.create.{role.lower()}",db):
         raise HTTPException(403,"Insufficient permissions")
 
-def check_existing_user(db,tenant_id,email):
+def check_existing_user(db,email):
     user = db.scalar(select(User).where(
-        User.tenant_id==tenant_id,User.email==email
+        User.email==email
     ))
     if user:
-        raise HTTPException(409,"User already exists")
+        raise HTTPException(409,"Email already registered")
 
 def check_limit(db,tenant_id,email,now):
     count = db.scalar(select(func.count()).select_from(Invitation).where(
@@ -121,7 +121,7 @@ def create_invitation(data,session,db):
         raise HTTPException(400,"Email domain does not match workspace")
 
     lock_tenant(db,tenant_id)
-    check_existing_user(db,tenant_id,email)
+    check_existing_user(db,email)
 
     now = datetime.now(timezone.utc)
     check_limit(db,tenant_id,email,now)
@@ -186,7 +186,7 @@ def accept_invitation(data,db):
     if invitation.expires_at<=now:
         raise HTTPException(400,"Invitation expired")
 
-    check_existing_user(db,tenant.tenant_id,invitation.email)
+    check_existing_user(db,invitation.email)
 
     password = data.password.get_secret_value()
 
@@ -248,7 +248,7 @@ def resend_invitation(data,session,db):
     if old.accepted_at or old.revoked_at:
         raise HTTPException(400,"Invitation already used or revoked")
 
-    check_existing_user(db,tenant_id,old.email)
+    check_existing_user(db,old.email)
 
     now = datetime.now(timezone.utc)
     check_limit(db,tenant_id,old.email,now)
