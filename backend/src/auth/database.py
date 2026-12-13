@@ -58,7 +58,7 @@ class Tenant(Base):
 
     tenant_id:Mapped[int] = mapped_column(Integer,primary_key=True)
     tenant_name:Mapped[str] = mapped_column(String(100),nullable=False)
-    email_domain:Mapped[str] = mapped_column(String(255),nullable=False)
+    email_domain:Mapped[str]=mapped_column(String(255),unique=True,nullable=False)
     is_active:Mapped[bool] = mapped_column(Boolean,default=False)
     verified_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
     created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
