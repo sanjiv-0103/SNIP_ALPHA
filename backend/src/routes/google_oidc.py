@@ -2,6 +2,7 @@ from fastapi import APIRouter,Request,HTTPException,Depends
 from fastapi.responses import HTMLResponse,RedirectResponse,JSONResponse
 from sqlalchemy.orm import Session
 from auth.database import get_db
+from auth.openapi_responses import ACTIVATION_ERROR_RESPONSES
 from schemas.google_auth import GoogleLoginRequest
 from auth.oidc_cookies import (
     set_transaction_cookie,
@@ -53,7 +54,7 @@ async def login():
     )
     return set_transaction_cookie(response,state,binder)
 
-@router.get("/callback")
+@router.get("/callback",responses=ACTIVATION_ERROR_RESPONSES)
 async def callback(request:Request,db:Session=Depends(get_db)):
     state=request.query_params.get("state")
     try:
@@ -76,7 +77,7 @@ async def callback(request:Request,db:Session=Depends(get_db)):
 
     return clear_transaction_cookie(response,state)
 
-@router.post("/complete")
+@router.post("/complete",responses=ACTIVATION_ERROR_RESPONSES)
 def complete(data:GoogleLoginRequest,request:Request,db:Session=Depends(get_db)):
     ticket,binder=get_login_cookies(request)
     ip=request.client.host if request.client else None

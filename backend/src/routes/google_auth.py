@@ -8,6 +8,7 @@ from fastapi import Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from auth.database import AuthSession,get_db
+from auth.openapi_responses import ACTIVATION_ERROR_RESPONSES
 from auth.dependencies import get_current_session,session_valid
 from auth.security import verify_password
 from auth.session_manager import create_link,consume_link
@@ -54,8 +55,7 @@ async def login(request:Request):
     except httpx.HTTPError:
         raise HTTPException(502,"Unable to connect to Google")
 
-@router.get("/callback")
-@router.get("/callback")
+@router.get("/callback",responses=ACTIVATION_ERROR_RESPONSES)
 async def callback(request:Request,db:Session=Depends(get_db)):
     try:
         token=await oauth.google.authorize_access_token(request)
@@ -238,7 +238,7 @@ async def link_callback(
 
     return response
 
-@router.post("/complete")
+@router.post("/complete",responses=ACTIVATION_ERROR_RESPONSES)
 def complete(
     data:GoogleLoginRequest,
     request:Request,

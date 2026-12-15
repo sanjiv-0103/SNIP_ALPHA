@@ -12,6 +12,9 @@ from routes.google_auth import router as google_auth_router
 from routes.google_oidc import router as google_oidc_router
 from routes.login_otp import router as login_otp_router
 from routes.classic_session import router as classic_session_router
+from routes.admin import router as admin_router
+from routes.workspaces import router as workspaces_router
+from routes.links import redirect_router,root_redirect_router,router as links_router
 
 app = FastAPI()
 
@@ -35,6 +38,11 @@ app.include_router(google_auth_router)
 app.include_router(google_oidc_router)
 app.include_router(login_otp_router)
 app.include_router(classic_session_router)
+app.include_router(admin_router)
+app.include_router(workspaces_router)
+app.include_router(links_router)
+app.include_router(redirect_router)
+app.include_router(root_redirect_router)
 
 @app.get("/")
 def home():

@@ -23,6 +23,7 @@ itsdangerous==2.2.0
 joserfc==1.7.7
 Mako==1.4.3
 MarkupSafe==3.0.4
+minio==7.2.20
 opentelemetry-api==1.46.1
 pillow==12.3.0
 psycopg==3.3.10
