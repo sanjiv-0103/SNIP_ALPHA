@@ -5,3 +5,18 @@ __pycache__/
 .vscode/
 .pytest_cache/
 node_modules/
+backend/bin/
+backend/minio-data/
+/backend/src/test_minio.py
+/Snip — Category A mini SaaS screens*.pdf
+
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+dist/
+*.log
