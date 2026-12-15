@@ -5,7 +5,7 @@ from sqlalchemy import select,update,func
 from auth.database import User,LoginOTP
 from services.otp_service import (
     generate_otp,hash_otp,verify_otp,
-    otp_expiry,is_expired,attempts_exceeded
+    otp_expiry,is_expired,attempts_exceeded,OTP_MAX_ATTEMPTS
 )
 from services.email_service import send_email
 from services.authentication_service import validate_account,complete_login
@@ -99,7 +99,7 @@ def verify_login_otp(data,db,ip_address=None):
     if not record or is_expired(record.expires_at):
         raise HTTPException(401,"Invalid or expired OTP")
 
-    if record.failed_attempts>=5:
+    if attempts_exceeded(record.failed_attempts):
         raise HTTPException(401,"OTP attempt limit exceeded")
 
     now=datetime.now(timezone.utc)
@@ -110,7 +110,7 @@ def verify_login_otp(data,db,ip_address=None):
     ):
         record.failed_attempts+=1
 
-        if attempts_exceeded(record.failed_attempts) or record.failed_attempts>=5:
+        if attempts_exceeded(record.failed_attempts):
             record.invalidated_at=now
 
         db.commit()
@@ -132,9 +132,9 @@ def verify_login_otp(data,db,ip_address=None):
         ).with_for_update())
 
         if record and not record.used_at and not record.invalidated_at:
-            record.failed_attempts=min(record.failed_attempts+1,5)
+            record.failed_attempts=min(record.failed_attempts+1,OTP_MAX_ATTEMPTS)
 
-            if record.failed_attempts>=5:
+            if attempts_exceeded(record.failed_attempts):
                 record.invalidated_at=datetime.now(timezone.utc)
 
             db.commit()

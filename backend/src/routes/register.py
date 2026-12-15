@@ -1,5 +1,6 @@
 from datetime import datetime,timezone
 from auth.database import EmailVerification
+from auth.dev_auth import password_only_dev_enabled
 from services.otp_service import generate_otp,hash_otp,otp_expiry
 from services.email_service import send_email,render_template
 from fastapi import APIRouter,Depends,HTTPException
@@ -12,6 +13,12 @@ from auth.security import hash_password
 from schemas.register import RegisterRequest,RegisterResponse
 
 router = APIRouter(prefix="/auth",tags=["Authentication"])
+PUBLIC_DOMAINS={
+    "gmail.com","googlemail.com",
+    "outlook.com","hotmail.com","live.com",
+    "yahoo.com","yahoo.co.in","icloud.com","aol.com",
+    "proton.me","protonmail.com","rediffmail.com"
+}
 
 MEMBER_PERMISSIONS = [
     "links.create","links.read","links.update.own",
@@ -33,18 +40,36 @@ ROLE_PERMISSIONS = {
     "VIEWER":["links.read","links.stats.read"]
 }
 
+@router.post("/signup",response_model=RegisterResponse,status_code=201)
 @router.post("/register",response_model=RegisterResponse,status_code=201)
 def register(data:RegisterRequest,db:Session=Depends(get_db)):
-    email = str(data.email)
+    email = str(data.email).lower()
     domain = email.rsplit("@",1)[1]
+    password_only_dev=password_only_dev_enabled()
+    now=datetime.now(timezone.utc)
 
+    if domain in PUBLIC_DOMAINS:
+        raise HTTPException(
+            status_code=422,
+            detail="Please register using your company email address"
+        )
+    if db.scalar(select(Tenant).where(Tenant.email_domain==domain)):
+        raise HTTPException(
+            status_code=409,
+            detail="A company already exists for this domain. Ask your admin for an invite."
+        )
     if db.scalar(select(User).where(User.email==email)):
         raise HTTPException(status_code=409,detail="Email already registered")
 
     hashed = hash_password(data.password.get_secret_value())
 
     try:
-        tenant = Tenant(tenant_name=data.tenant_name,email_domain=domain,is_active=False)
+        tenant = Tenant(
+            tenant_name=data.tenant_name,
+            email_domain=domain,
+            is_active=password_only_dev,
+            verified_at=now if password_only_dev else None
+        )
         db.add(tenant)
         db.flush()
 
@@ -66,23 +91,30 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
             for perm in perms:
                 db.add(RolePermission(role_id=roles[name].role_id,permission_id=permission_ids[perm]))
 
-        admin = User(user_name=data.full_name,email=email,tenant_id=tenant.tenant_id,role_id=roles["ADMIN"].role_id,is_active=False)
+        admin = User(
+            user_name=data.full_name,
+            email=email,
+            tenant_id=tenant.tenant_id,
+            role_id=roles["ADMIN"].role_id,
+            is_active=password_only_dev,
+            email_verified_at=now if password_only_dev else None
+        )
         db.add(admin)
         db.flush()
 
         auth = Authentication(user_id=admin.user_id,hashed_pass=hashed,is_temporary_password=False,must_change_password=False)
         policy = PasswordPolicy(tenant_id=tenant.tenant_id,temporary_password_expiry_hours=48,force_password_change=True)
         db.add_all([auth,policy])
-        otp = generate_otp()
-
-        verification = EmailVerification(
-            user_id=admin.user_id,
-            code_hash=hash_otp(otp,admin.user_id,"EMAIL_VERIFICATION"),
-            expires_at=otp_expiry(),
-            failed_attempts=0
-        )
-        db.add(verification)
-
+        otp=None
+        if not password_only_dev:
+            otp=generate_otp()
+            verification=EmailVerification(
+                user_id=admin.user_id,
+                code_hash=hash_otp(otp,admin.user_id,"EMAIL_VERIFICATION"),
+                expires_at=otp_expiry(),
+                failed_attempts=0
+            )
+            db.add(verification)
         response = RegisterResponse(
             message="Workspace registered successfully",
             tenant_id=tenant.tenant_id,
@@ -91,19 +123,23 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
             email=email,
             email_domain=domain,
             role="ADMIN",
-            is_active=False,
-            next_step="VERIFY_EMAIL"
+            is_active=password_only_dev,
+            next_step="LOGIN" if password_only_dev else "VERIFY_EMAIL"
         )
 
-        html = render_template(
-            "email_otp.html",
-            first_name=data.full_name.split()[0],
-            workspace_name=data.tenant_name,
-            otp_code=otp
-        )
+        html=None
+        if not password_only_dev:
+            html=render_template(
+                "email_otp.html",
+                first_name=data.full_name.split()[0],
+                workspace_name=data.tenant_name,
+                otp_code=otp
+            )
 
         db.commit()
 
+        if password_only_dev:
+            return response
         try:
             send_email(
                 email,
@@ -121,6 +157,11 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
 
     except IntegrityError:
         db.rollback()
+        if db.scalar(select(Tenant).where(Tenant.email_domain==domain)):
+            raise HTTPException(
+                status_code=409,
+                detail="A company already exists for this domain. Ask your admin for an invite."
+            )
         if db.scalar(select(User).where(User.email==email)):
             raise HTTPException(status_code=409,detail="Email already registered")
         raise HTTPException(status_code=500,detail="Registration could not be completed")

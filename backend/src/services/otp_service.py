@@ -10,7 +10,7 @@ load_dotenv(Path(__file__).resolve().parents[2]/".env")
 
 OTP_SECRET_KEY = os.getenv("OTP_SECRET_KEY","")
 OTP_EXPIRY_MINUTES = int(os.getenv("OTP_EXPIRY_MINUTES","10"))
-OTP_MAX_ATTEMPTS = int(os.getenv("OTP_MAX_ATTEMPTS","5"))
+OTP_MAX_ATTEMPTS = int(os.getenv("OTP_MAX_ATTEMPTS","6"))
 
 if len(OTP_SECRET_KEY)<32:
     raise RuntimeError("Configure a strong OTP_SECRET_KEY")
@@ -35,7 +35,9 @@ def otp_expiry():
     return datetime.now(timezone.utc)+timedelta(minutes=OTP_EXPIRY_MINUTES)
 
 def is_expired(expires_at:datetime):
-    return datetime.now(timezone.utc)>=expires_at
+    if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+        expires_at=expires_at.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc)>=expires_at.astimezone(timezone.utc)
 
 def attempts_exceeded(attempts:int):
     return attempts>=OTP_MAX_ATTEMPTS

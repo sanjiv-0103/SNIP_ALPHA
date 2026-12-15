@@ -5,7 +5,9 @@ from sqlalchemy import select,update,func
 from auth.database import User,PasswordResetToken,AuthSession,RefreshToken
 from auth.security import hash_password,hash_token,create_refresh_token
 from services.authentication_service import find_user
-from services.otp_service import generate_otp,hash_otp,verify_otp
+from services.otp_service import (
+    generate_otp,hash_otp,verify_otp,is_expired,attempts_exceeded,OTP_MAX_ATTEMPTS
+)
 from services.email_service import send_email,render_template
 from services.audit_service import create_audit
 
@@ -137,7 +139,7 @@ def reset_password(data,db):
         PasswordResetToken.reset_id.desc()
     ).limit(1).with_for_update())
 
-    if not record or record.expires_at<=now or record.failed_attempts>=5:
+    if not record or is_expired(record.expires_at) or attempts_exceeded(record.failed_attempts):
         raise HTTPException(400,"Invalid or expired reset credential")
 
     token=data.token.get_secret_value()
@@ -152,7 +154,7 @@ def reset_password(data,db):
     if not valid:
         record.failed_attempts+=1
 
-        if record.failed_attempts>=5:
+        if attempts_exceeded(record.failed_attempts):
             record.invalidated_at=now
 
         create_audit(
