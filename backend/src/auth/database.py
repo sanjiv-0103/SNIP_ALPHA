@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 from datetime import datetime
-from sqlalchemy import String,ForeignKey,Integer,Boolean,DateTime,Text,UniqueConstraint,CheckConstraint,ForeignKeyConstraint,create_engine
+from sqlalchemy import String,ForeignKey,Integer,Boolean,DateTime,Text,UniqueConstraint,CheckConstraint,ForeignKeyConstraint,Index,create_engine,text
 from sqlalchemy.orm import Mapped,mapped_column,DeclarativeBase,relationship,sessionmaker
 from sqlalchemy.sql import func
 
@@ -26,10 +26,10 @@ class Base(DeclarativeBase):
 class User(Base):
     __tablename__ = "users"
 
-    user_id:Mapped[int] = mapped_column(Integer,primary_key=True)
-    user_name:Mapped[str] = mapped_column(String(100),nullable=False)
+    user_id:Mapped[int]=mapped_column(Integer,primary_key=True)
+    user_name:Mapped[str]=mapped_column(String(100),nullable=False)
     email:Mapped[str] = mapped_column(String(254),nullable=False)
-    tenant_id:Mapped[int] = mapped_column(ForeignKey("tenants.tenant_id"),nullable=False,index=True)
+    tenant_id:Mapped[int]=mapped_column(ForeignKey("tenants.tenant_id"),nullable=False,index=True)
     role_id:Mapped[int] = mapped_column(Integer,nullable=False)
     is_active:Mapped[bool] = mapped_column(Boolean,default=True)
     disabled_reason:Mapped[str|None] = mapped_column(Text,nullable=True)
@@ -202,7 +202,7 @@ class EmailVerification(Base):
     failed_attempts:Mapped[int] = mapped_column(Integer,default=0)
     created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
 
-    __table_args__ = (CheckConstraint("failed_attempts >= 0"),)
+    __table_args__ = (CheckConstraint("failed_attempts BETWEEN 0 AND 6"),)
 
     user = relationship("User",back_populates="email_verifications")
 
@@ -257,7 +257,7 @@ class LoginOTP(Base):
     invalidated_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
 
     __table_args__ = (
-        CheckConstraint("failed_attempts BETWEEN 0 AND 5"),
+        CheckConstraint("failed_attempts BETWEEN 0 AND 6"),
         CheckConstraint("expires_at > created_at"),
         CheckConstraint("used_at IS NULL OR invalidated_at IS NULL")
     )
@@ -277,7 +277,7 @@ class PasswordResetToken(Base):
 
     __table_args__ = (
         CheckConstraint("reset_type IN ('OTP','MAGIC_LINK')"),
-        CheckConstraint("failed_attempts BETWEEN 0 AND 5"),
+        CheckConstraint("failed_attempts BETWEEN 0 AND 6"),
         CheckConstraint("expires_at > created_at"),
         CheckConstraint("used_at IS NULL OR invalidated_at IS NULL")
     )
@@ -296,3 +296,46 @@ class OAuthAccount(Base):
         UniqueConstraint("user_id","provider")
     )
     user=relationship("User",back_populates="oauth_accounts")
+
+class ShortLink(Base):
+    __tablename__ = "short_links"
+    link_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    tenant_id:Mapped[int] = mapped_column(Integer,nullable=False)
+    created_by:Mapped[int] = mapped_column(Integer,nullable=False)
+    slug:Mapped[str] = mapped_column(String(32),unique=True,nullable=False)
+    title:Mapped[str|None] = mapped_column(String(140),nullable=True)
+    destination_url:Mapped[str] = mapped_column(Text,nullable=False)
+    is_active:Mapped[bool] = mapped_column(Boolean,default=True,server_default=text("true"),nullable=False)
+    deleted_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    updated_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now(),onupdate=func.now())
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id","created_by"],["users.tenant_id","users.user_id"]),
+        CheckConstraint("length(slug) BETWEEN 3 AND 32",name="ck_short_links_slug_length"),
+        UniqueConstraint("tenant_id","link_id",name="uq_short_links_tenant_link"),
+        Index("ix_short_links_tenant_created","tenant_id","created_at"),
+    )
+
+class LinkClick(Base):
+    __tablename__ = "link_clicks"
+    click_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    link_id:Mapped[int] = mapped_column(ForeignKey("short_links.link_id",ondelete="CASCADE"),nullable=False,index=True)
+    clicked_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
+    __table_args__ = (Index("ix_link_clicks_link_clicked","link_id","clicked_at"),)
+class LinkShare(Base):
+    __tablename__ = "link_shares"
+    share_id:Mapped[int] = mapped_column(Integer,primary_key=True)
+    tenant_id:Mapped[int] = mapped_column(Integer,nullable=False)
+    link_id:Mapped[int] = mapped_column(Integer,nullable=False)
+    user_id:Mapped[int] = mapped_column(Integer,nullable=False)
+    created_by:Mapped[int] = mapped_column(Integer,nullable=False)
+    expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False)
+    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
+    __table_args__ = (
+        UniqueConstraint("link_id","user_id",name="uq_link_shares_link_user"),
+        ForeignKeyConstraint(["tenant_id","link_id"],["short_links.tenant_id","short_links.link_id"]),
+        ForeignKeyConstraint(["tenant_id","user_id"],["users.tenant_id","users.user_id"]),
+        ForeignKeyConstraint(["tenant_id","created_by"],["users.tenant_id","users.user_id"]),
+        CheckConstraint("expires_at > created_at",name="ck_link_shares_expiry_after_create"),
+        Index("ix_link_shares_tenant_user_expiry","tenant_id","user_id","expires_at"),
+    )
