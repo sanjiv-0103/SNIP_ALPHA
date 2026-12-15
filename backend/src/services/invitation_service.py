@@ -8,6 +8,7 @@ from auth.security import hash_password,create_refresh_token,hash_token
 from services.email_service import send_email,render_template
 from services.session_service import create_session
 from services.audit_service import create_audit
+from services.otp_service import is_expired
 
 FRONTEND_URL = os.getenv("FRONTEND_URL","http://localhost:3000")
 
@@ -117,9 +118,6 @@ def create_invitation(data,session,db):
 
     check_permission(session,data.role,db)
 
-    if email.rsplit("@",1)[1]!=inviter.tenant.email_domain:
-        raise HTTPException(400,"Email domain does not match workspace")
-
     lock_tenant(db,tenant_id)
     check_existing_user(db,email)
 
@@ -179,11 +177,13 @@ def accept_invitation(data,db):
 
     now = datetime.now(timezone.utc)
 
+    if invitation.revoked_at and invitation.revoked_reason=="Replaced by new invitation":
+        raise HTTPException(400,"Invitation already replaced")
     if invitation.revoked_at:
         raise HTTPException(400,"Invitation revoked")
     if invitation.accepted_at:
         raise HTTPException(400,"Invitation already used")
-    if invitation.expires_at<=now:
+    if is_expired(invitation.expires_at):
         raise HTTPException(400,"Invitation expired")
 
     check_existing_user(db,invitation.email)

@@ -3,15 +3,14 @@ from datetime import datetime,timezone
 from fastapi import APIRouter,Depends,Request,Response,HTTPException
 from sqlalchemy.orm import Session
 from auth.database import get_db
+from auth.openapi_responses import ACTIVATION_ERROR_RESPONSES
 from schemas.classic_session import ClassicLoginRequest
 from schemas.session import UserResponse
 from services.classic_session_service import (
     classic_login,get_cookie_session,classic_logout,
     SESSION_HOURS,COOKIE_NAME
 )
-
 router=APIRouter(prefix="/auth/session",tags=["Classic Session"])
-
 DEV_MODE=os.getenv("APP_ENV","production")=="development"
 ALLOWED_ORIGINS={
     "http://localhost:5173",
@@ -24,8 +23,7 @@ def validate_origin(request):
     origin=request.headers.get("origin")
     if not origin or origin not in ALLOWED_ORIGINS:
         raise HTTPException(403,"Invalid request origin")
-
-@router.post("/login")
+@router.post("/login",responses=ACTIVATION_ERROR_RESPONSES)
 def login(data:ClassicLoginRequest,request:Request,response:Response,db:Session=Depends(get_db)):
     validate_origin(request)
 
