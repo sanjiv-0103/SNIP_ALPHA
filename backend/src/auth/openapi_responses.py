@@ -5,7 +5,6 @@ ACTIVATION_ERROR_RESPONSES = {
             "application/json": {
                 "examples": {
                     "verify_email": {"value": {"detail": "Email verification required"}},
-                    "setup_mfa": {"value": {"detail": "MFA setup required"}},
                     "inactive_account": {"value": {"detail": "Account is inactive"}},
                 }
             }

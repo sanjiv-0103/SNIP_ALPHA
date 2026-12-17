@@ -15,11 +15,7 @@ const initialPage = pathname.includes('accept-invite')
       ? 'register'
       : pathname.includes('verify-email')
         ? (query.get('email') ? 'verify' : 'register')
-        : pathname.includes('setup-mfa')
-          ? (query.get('email') ? 'mfa' : 'login')
-          : pathname.includes('verify-login-code')
-            ? (query.get('email') ? 'otpVerify' : 'otp')
-            : pathname.includes('forgot-password')
+        : pathname.includes('forgot-password')
               ? 'forgot'
               : pathname.includes('admin/users')
                 ? 'users'
@@ -39,9 +35,6 @@ const pageTitles = {
   login: 'Welcome back',
   register: 'Create your workspace',
   verify: 'Verify your email',
-  mfa: 'Secure your workspace',
-  otp: 'Check your email',
-  otpVerify: 'Check your email',
   forgot: 'Recover your account',
   reset: 'Set a new password',
   accept: 'Join your workspace',
@@ -57,9 +50,6 @@ const routes = {
   login: '/login',
   register: '/signup',
   verify: '/verify-email',
-  mfa: '/setup-mfa',
-  otp: '/verify-login-code',
-  otpVerify: '/verify-login-code',
   forgot: '/forgot-password',
   reset: '/reset-password',
   accept: '/accept-invite',
@@ -97,108 +87,6 @@ function Panel({ id, title, description: subtitle, action, children, className =
 function StatusNotice({ children, tone = 'info' }) {
   if (!children) return null
   return <div className={`notice ${tone}`} role="status">{children}</div>
-}
-
-function MfaSetup({ email, initialPassword, onComplete, onBack }) {
-  const [password, setPassword] = useState(initialPassword || '')
-  const [code, setCode] = useState('')
-  const [setup, setSetup] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const [tone, setTone] = useState('info')
-
-  async function beginSetup(event) {
-    event.preventDefault()
-    setBusy(true)
-    setMessage('')
-    try {
-      const result = await request('/auth/mfa/setup', 'POST', { email, password }, { auth: false })
-      if (!result.ok) {
-        setTone('error')
-        setMessage(description(result))
-        return
-      }
-      if (!result.data?.qr_code_base64 || !result.data?.secret) {
-        setTone('error')
-        setMessage('The server did not return the MFA setup details. Check the backend response.')
-        return
-      }
-      setSetup(result.data)
-      setTone('success')
-      setMessage('Scan this code in an authenticator app, then enter its six-digit code below.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function verifySetup(event) {
-    event.preventDefault()
-    setBusy(true)
-    setMessage('')
-    try {
-      const result = await request('/auth/mfa/verify', 'POST', { email, password, code }, { auth: false })
-      if (!result.ok) {
-        setTone('error')
-        setMessage(description(result))
-        return
-      }
-      setTone('success')
-      setMessage('Two-step verification is enabled. Your workspace is active; sign in to continue.')
-      setPassword('')
-      onComplete()
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function copySecret() {
-    try {
-      await navigator.clipboard.writeText(setup.secret)
-      setMessage('Authenticator key copied. Keep it private.')
-      setTone('success')
-    } catch {
-      setMessage('Clipboard access was denied. You can select and copy the key manually.')
-      setTone('error')
-    }
-  }
-
-  return (
-    <Panel title="Turn on two-step verification" description="Admin accounts must enable an authenticator before the workspace can be used.">
-      {!setup ? (
-        <form className="form" onSubmit={beginSetup}>
-          <label className="field">
-            <span>Work email</span>
-            <input type="email" value={email} readOnly autoComplete="email" />
-          </label>
-          <label className="field">
-            <span>Account password</span>
-            <input type="password" value={password} onChange={event => setPassword(event.target.value)} required autoComplete="current-password" />
-          </label>
-          <div className="actions">
-            <button className="button button-primary" disabled={busy}>{busy ? 'Preparing…' : 'Set up authenticator'}</button>
-            <button className="button button-quiet" type="button" onClick={onBack}>Back to verification</button>
-          </div>
-        </form>
-      ) : (
-        <div className="mfa-setup">
-          <div className="qr-frame">
-            <img src={`data:image/png;base64,${setup.qr_code_base64}`} alt="Authenticator setup QR code" />
-          </div>
-          <p className="muted">Can’t scan? Add this setup key manually in your authenticator app.</p>
-          <div className="secret-row"><code>{setup.secret}</code><button className="button button-quiet" type="button" onClick={copySecret}>Copy key</button></div>
-          <form className="form" onSubmit={verifySetup}>
-            <label className="field">
-              <span>Six-digit authenticator code</span>
-              <input inputMode="numeric" pattern="[0-9]{6}" maxLength="6" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required autoComplete="one-time-code" />
-            </label>
-            <button className="button button-primary" disabled={busy || code.length !== 6}>{busy ? 'Verifying…' : 'Verify and activate workspace'}</button>
-          </form>
-        </div>
-      )}
-      <StatusNotice tone={tone}>{message}</StatusNotice>
-      <p className="form-footnote">The setup key and QR code are sensitive. This page does not store them after you leave.</p>
-    </Panel>
-  )
 }
 
 function AdminUsers({ onNotice, currentUserId }) {
@@ -364,7 +252,6 @@ function App() {
   const [email, setEmail] = useState(query.get('email') || '')
   const [inviteValue, setInviteValue] = useState(inviteToken)
   const [resetValue, setResetValue] = useState(resetToken)
-  const [registrationPassword, setRegistrationPassword] = useState('')
   const [notice, setNotice] = useState('')
   const [noticeTone, setNoticeTone] = useState('info')
   const [showMonitor, setShowMonitor] = useState(false)
@@ -397,7 +284,6 @@ function App() {
         return
       }
       setUser(result.data)
-      setRegistrationPassword('')
       go('home')
       showNotice('You’re signed in to your company workspace.')
     } catch {
@@ -425,7 +311,7 @@ function App() {
 
   const isAuthenticated = Boolean(user)
   const admin = user?.role === 'ADMIN'
-  const authPages = ['login', 'register', 'verify', 'mfa', 'otp', 'otpVerify', 'forgot', 'reset', 'accept']
+  const authPages = ['login', 'register', 'verify', 'forgot', 'reset', 'accept']
   const privatePages = ['home', 'users', 'workspaces', 'links', 'profile', 'security']
   const activePage = isAuthenticated
     ? (authPages.includes(page) ? 'home' : page)
@@ -501,50 +387,29 @@ function App() {
             <section className="auth-main">
               {activePage === 'login' && <Panel title="Sign in to Snip" description="Use your company email and password to continue.">
                 <Form spec={specs.login} initial={{ email }} onSuccess={finishLogin} />
-                <div className="form-links"><button className="text-link" onClick={() => go('forgot')}>Forgot password?</button><button className="text-link" onClick={() => go('register')}>Create a workspace</button><button className="text-link" onClick={() => go('otp')}>Email me a sign-in code</button></div>
+                <div className="form-links"><button className="text-link" onClick={() => go('forgot')}>Forgot password?</button><button className="text-link" onClick={() => go('register')}>Create a workspace</button></div>
               </Panel>}
 
               {activePage === 'register' && <Panel title="Set up your company" description="Your work-email domain identifies your company. Personal email domains cannot create a workspace.">
                 <Form spec={specs.register} onSuccess={(data, body) => {
                   setEmail(body.email)
                   if (data?.next_step === 'LOGIN') {
-                    setRegistrationPassword('')
                     go('login')
                     showNotice('Workspace created. Sign in with your email and password.')
                   } else {
-                    setRegistrationPassword(body.password)
                     go('verify')
                     showNotice('Workspace request received. Enter the six-digit code sent to your work email.')
                   }
                 }} />
-                <p className="form-footnote">Your next step depends on the workspace security settings.</p>
               </Panel>}
 
               {activePage === 'verify' && <Panel title="Check your work email" description={`Enter the 6-digit code sent to ${email || 'your email'}. It expires after 10 minutes.`}>
-                <Form spec={specs.verify} initial={{ email }} onSuccess={formSuccess('Email verified. Set up an authenticator to activate your admin account.')} />
-                <button className="text-link" onClick={() => go('mfa')}>Continue to two-step verification</button>
+                <Form spec={specs.verify} initial={{ email }} onSuccess={() => {
+                  go('login')
+                  showNotice('Email verified. Your workspace is active; sign in to continue.')
+                }} />
                 <div className="divider" />
                 <Form spec={specs.resend} initial={{ email }} onSuccess={formSuccess('If verification is pending, a new code will be sent.') } />
-              </Panel>}
-
-              {activePage === 'mfa' && <MfaSetup email={email} initialPassword={registrationPassword} onBack={() => go('verify')} onComplete={() => {
-                setRegistrationPassword('')
-                go('login')
-                showNotice('Two-step verification is enabled. Sign in with your password and authenticator code.')
-              }} />}
-
-              {activePage === 'otp' && <Panel title="Sign in with an email code" description="We’ll send a code if the account is eligible. The message is the same either way.">
-                <Form spec={specs.requestLoginOtp} initial={{ email }} onSuccess={(data, body) => {
-                  setEmail(body.email)
-                  go('otpVerify')
-                  showNotice('If your account is eligible, we’ve sent a sign-in code.')
-                }} />
-                <button className="text-link" onClick={() => go('login')}>Use my password instead</button>
-              </Panel>}
-
-              {activePage === 'otpVerify' && <Panel title="Enter your sign-in code" description="Check your inbox for the latest six-digit code. If your account uses two-step verification, enter that code too.">
-                <Form spec={specs.verifyLoginOtp} initial={{ email }} onSuccess={finishLogin} />
-                <button className="text-link" onClick={() => go('otp')}>Request another code</button>
               </Panel>}
 
               {activePage === 'forgot' && <Panel title="Recover your account" description="If the account is eligible, recovery instructions will be sent.">

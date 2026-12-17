@@ -34,7 +34,6 @@ pycparser==3.11
 pydantic==2.14.4
 pydantic_core==2.50.5
 PyJWT==2.15.1
-PyOTP==2.12.5
 python-dotenv==1.2.4
 qrcode==8.2
 SQLAlchemy==2.0.59

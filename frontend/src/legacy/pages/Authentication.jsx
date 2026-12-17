@@ -83,7 +83,6 @@ export default function Authentication({page}){
           description="Authenticate an existing active user."
           path="/auth/login"
           fields={[email,password]}
-          extra={{mfa_code:null}}
           saveTokens={true}
         />
 
@@ -91,22 +90,10 @@ export default function Authentication({page}){
           <h2>Authentication flow</h2>
           <p>Credentials → Account validation → Password verification
           → Authentication session → JWT and refresh token.</p>
-          <div className="notice">
-            MFA-enabled accounts cannot complete login through this
-            simplified form.
-          </div>
         </div>
       </>
     )
   }
 
-  return (
-    <section className="panel">
-      <h2>Email OTP Login</h2>
-      <div className="notice">
-        This authentication method is pending backend implementation.
-        Registration email verification is available separately.
-      </div>
-    </section>
-  )
+  return null
 }

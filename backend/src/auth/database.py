@@ -47,7 +47,6 @@ class User(Base):
     tenant = relationship("Tenant",back_populates="users")
     role = relationship("Role",viewonly=True)
     authentication = relationship("Authentication",back_populates="user",uselist=False)
-    mfa = relationship("UserMFA",back_populates="user",uselist=False)
     sessions = relationship("AuthSession",back_populates="user")
     email_verifications = relationship("EmailVerification",back_populates="user")
     oauth_accounts=relationship("OAuthAccount",back_populates="user")
@@ -126,20 +125,6 @@ class RolePermission(Base):
 
     role = relationship("Role",back_populates="role_permissions")
     permission = relationship("Permission",back_populates="role_permissions")
-
-
-class UserMFA(Base):
-    __tablename__ = "user_mfa"
-
-    mfa_id:Mapped[int] = mapped_column(Integer,primary_key=True)
-    user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),unique=True,nullable=False)
-    mfa_type:Mapped[str] = mapped_column(String(50),default="TOTP")
-    secret_encrypted:Mapped[str] = mapped_column(Text,nullable=False)
-    is_enabled:Mapped[bool] = mapped_column(Boolean,default=False)
-    verified_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
-
-    user = relationship("User",back_populates="mfa")
-
 
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
@@ -242,24 +227,6 @@ class Invitation(Base):
         CheckConstraint("email = lower(email)"),
         CheckConstraint("expires_at > created_at"),
         CheckConstraint("accepted_at IS NULL OR revoked_at IS NULL")
-    )
-
-class LoginOTP(Base):
-    __tablename__ = "login_otps"
-
-    otp_id:Mapped[int] = mapped_column(primary_key=True)
-    user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),index=True)
-    code_hash:Mapped[str] = mapped_column(String(64))
-    failed_attempts:Mapped[int] = mapped_column(Integer,default=0)
-    created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
-    expires_at:Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    used_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
-    invalidated_at:Mapped[datetime|None] = mapped_column(DateTime(timezone=True),nullable=True)
-
-    __table_args__ = (
-        CheckConstraint("failed_attempts BETWEEN 0 AND 6"),
-        CheckConstraint("expires_at > created_at"),
-        CheckConstraint("used_at IS NULL OR invalidated_at IS NULL")
     )
 
 class PasswordResetToken(Base):

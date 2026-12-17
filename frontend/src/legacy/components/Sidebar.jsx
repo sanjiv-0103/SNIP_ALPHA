@@ -11,7 +11,6 @@ const sections=[
       ['register','Admin Registration'],
       ['verification','Email Verification'],
       ['login','Password Login'],
-      ['otp','Email OTP Login'],
       ['magic','Magic Link'],
       ['reset','Password Recovery']
     ]

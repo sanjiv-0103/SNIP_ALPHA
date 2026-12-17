@@ -38,7 +38,7 @@ const safeMessages=new Set([
   'Insufficient role privileges',
   'Insufficient permissions',
   'At least one active admin is required',
-  'Admin must verify email and enable MFA before promotion',
+  'Admin must verify email before promotion',
   'You cannot change your own account from this screen',
   'Workspace not found',
   'Workspace name must contain at least two characters',
@@ -51,12 +51,6 @@ const safeMessages=new Set([
   'Link shares can only be granted to active Viewer accounts',
   'Share expiry must be in the future',
   'Verified Admin account required',
-  'MFA already enabled',
-  'Invalid MFA setup',
-  'Invalid authenticator code',
-  'MFA enabled and workspace activated',
-  'MFA code required',
-  'Invalid MFA code',
   'Email verification required',
   'SNIP_ALPHA Backend Running',
   'Not Found',
@@ -67,7 +61,7 @@ function sanitize(value,key=''){
   if(/password|token|secret|otp|cookie|authorization|verifier|binder|nonce|state|qr|input|ctx|code|email|name|reason/i.test(key))return '[REDACTED]'
   if(Array.isArray(value))return value.map(v=>sanitize(v))
   if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,sanitize(v,k)]))
-  if(typeof value==='string')return safeMessages.has(value)||['ADMIN','COORDINATOR','MEMBER','VIEWER','HOME','VERIFY_EMAIL','MFA_SETUP'].includes(value)?value:'[TEXT HIDDEN]'
+  if(typeof value==='string')return safeMessages.has(value)||['ADMIN','COORDINATOR','MEMBER','VIEWER','HOME','VERIFY_EMAIL'].includes(value)?value:'[TEXT HIDDEN]'
   return value
 }
 export async function request(path,method='GET',body,options={}){
@@ -93,7 +87,6 @@ const validationFields={
   new_password:'New password',
   accept_terms:'Terms and privacy policy',
   otp:'Email code',
-  mfa_code:'Authenticator code',
   invitation_token:'Invitation token'
 }
 const passwordRules=[

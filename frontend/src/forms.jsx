@@ -35,28 +35,9 @@ export const specs = {
     title: 'Sign in',
     path: '/auth/login',
     auth: false,
-    extra: { mfa_code: null },
     fields: [
       email,
-      password,
-      { name: 'mfa_code', label: 'Authenticator code (if enabled)', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6, autoComplete: 'one-time-code', optional: true, help: 'Leave blank when your account uses password-only sign-in.' }
-    ]
-  },
-  requestLoginOtp: {
-    title: 'Email me a sign-in code',
-    path: '/auth/request-login-otp',
-    auth: false,
-    fields: [email]
-  },
-  verifyLoginOtp: {
-    title: 'Verify sign-in code',
-    path: '/auth/verify-login-otp',
-    auth: false,
-    extra: { mfa_code: null },
-    fields: [
-      email,
-      { name: 'otp', label: 'Six-digit email code', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6, autoComplete: 'one-time-code' },
-      { name: 'mfa_code', label: 'Authenticator code (if enabled)', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6, autoComplete: 'one-time-code', optional: true }
+      password
     ]
   },
   forgot: {

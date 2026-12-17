@@ -153,7 +153,6 @@ export default function GoogleAuth({page}){
 
         <div className="notice">
           A verified and linked local account is required.
-          Accounts requiring MFA cannot complete this simplified flow.
           Google tokens and application tokens are not copied into the frontend.
         </div>
       </section>

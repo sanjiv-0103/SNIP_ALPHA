@@ -54,11 +54,14 @@ def verify_email(data:VerifyEmailRequest,db:Session=Depends(get_db)):
 
     verification.verified_at=now
     user.email_verified_at=now
+    user.is_active=True
+    user.tenant.is_active=True
+    user.tenant.verified_at=now
     db.commit()
 
     return {
         "message":"Email verified successfully",
-        "next_step":"SETUP_MFA"
+        "next_step":"LOGIN"
     }
 
 @router.post("/resend-verification")

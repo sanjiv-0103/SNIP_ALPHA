@@ -1,6 +1,6 @@
 import re
 from fastapi import HTTPException
-from auth.database import User,UserMFA
+from auth.database import User
 from auth.google_oidc import (
     get_google_metadata,
     generate_state,
@@ -82,14 +82,6 @@ async def process_oidc_callback(state,binder,code,error,db):
     user=find_google_user(identity,db)
     validate_account(user)
 
-    mfa=db.query(UserMFA).filter_by(
-        user_id=user.user_id
-    ).first()
-
-    required=user.role.role_name=="ADMIN" or bool(
-        mfa and mfa.is_enabled
-    )
-
     provider_token=tokens.get("refresh_token") or tokens["access_token"]
 
     ticket,login_binder=create_oidc_login(
@@ -101,13 +93,12 @@ async def process_oidc_callback(state,binder,code,error,db):
     result={
         "message":"Google identity validated successfully",
         "identity_validated":True,
-        "mfa_required":required,
         "next_step":"/auth/oidc/complete"
     }
 
     return result,ticket,login_binder
 
-def complete_oidc_login(ticket,binder,mfa_code,db,ip_address=None):
+def complete_oidc_login(ticket,binder,db,ip_address=None):
     validate_login_cookies(ticket,binder)
     tx=consume_oidc_login(ticket,binder)
 
@@ -121,7 +112,7 @@ def complete_oidc_login(ticket,binder,mfa_code,db,ip_address=None):
         raise HTTPException(403,"Account credentials changed")
 
     return google_login(
-        user,mfa_code,db,ip_address,
+        user,db,ip_address,
         method="GOOGLE_OIDC"
     )
 

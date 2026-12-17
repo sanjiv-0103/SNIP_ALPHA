@@ -5,7 +5,7 @@ from sqlalchemy import select
 from auth.database import AuthSession
 from auth.dependencies import session_valid
 from auth.security import verify_password,hash_token,DUMMY_HASH
-from services.authentication_service import find_user,validate_account,validate_mfa
+from services.authentication_service import find_user,validate_account
 from services.audit_service import create_audit
 
 SESSION_HOURS=24
@@ -21,7 +21,6 @@ def classic_login(data,db,ip_address=None):
         raise HTTPException(401,"Invalid email or password")
 
     validate_account(user)
-    validate_mfa(user,data.mfa_code,db)
 
     now=datetime.now(timezone.utc)
     token=secrets.token_urlsafe(32)

@@ -13,13 +13,12 @@ from auth.dependencies import get_current_session,session_valid
 from auth.security import verify_password
 from auth.session_manager import create_link,consume_link
 from schemas.google_auth import GoogleLinkRequest
-from services.authentication_service import validate_account,validate_mfa
+from services.authentication_service import validate_account
 from services.google_auth_service import link_google_account
 from config.settings import GOOGLE_LINK_REDIRECT_URI,OAUTH_TRANSACTION_TTL
 from authlib.integrations.starlette_client import OAuth,OAuthError
 from auth.database import User
 from auth.session_manager import create_google_login,consume_google_login
-from schemas.google_auth import GoogleLoginRequest
 from services.google_auth_service import find_google_user,google_login
 from fastapi.responses import Response
 from config.settings import (
@@ -75,13 +74,9 @@ async def callback(request:Request,db:Session=Depends(get_db)):
         user.user_id,
         user.authentication.credential_version
     )
-    required=user.role.role_name=="ADMIN" or bool(
-        user.mfa and user.mfa.is_enabled
-    )
     response=JSONResponse(
         {
             "message":"Google identity verified",
-            "mfa_required":required,
             "next_step":"/auth/google/complete"
         },
         headers={"Cache-Control":"no-store"}
@@ -145,8 +140,6 @@ async def link(
         user.authentication.hashed_pass
     ):
         raise HTTPException(401,"Invalid password")
-
-    validate_mfa(user,data.mfa_code,db)
 
     if not user.email_verified_at:
         raise HTTPException(403,"Verify your email first")
@@ -240,7 +233,6 @@ async def link_callback(
 
 @router.post("/complete",responses=ACTIVATION_ERROR_RESPONSES)
 def complete(
-    data:GoogleLoginRequest,
     request:Request,
     db:Session=Depends(get_db)
 ):
@@ -260,7 +252,6 @@ def complete(
 
     tokens=google_login(
         user,
-        data.mfa_code,
         db,
         request.client.host if request.client else None
     )

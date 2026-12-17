@@ -30,8 +30,6 @@ def session_valid(session,now):
     if user.role.role_name=="ADMIN" and not bypass_admin_checks:
         if not user.email_verified_at:
             return False
-        if not user.mfa or not user.mfa.is_enabled:
-            return False
     return True
 
 def _as_utc(value):

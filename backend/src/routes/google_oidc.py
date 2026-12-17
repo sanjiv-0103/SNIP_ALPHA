@@ -3,7 +3,6 @@ from fastapi.responses import HTMLResponse,RedirectResponse,JSONResponse
 from sqlalchemy.orm import Session
 from auth.database import get_db
 from auth.openapi_responses import ACTIVATION_ERROR_RESPONSES
-from schemas.google_auth import GoogleLoginRequest
 from auth.oidc_cookies import (
     set_transaction_cookie,
     get_transaction_binder,
@@ -78,12 +77,12 @@ async def callback(request:Request,db:Session=Depends(get_db)):
     return clear_transaction_cookie(response,state)
 
 @router.post("/complete",responses=ACTIVATION_ERROR_RESPONSES)
-def complete(data:GoogleLoginRequest,request:Request,db:Session=Depends(get_db)):
+def complete(request:Request,db:Session=Depends(get_db)):
     ticket,binder=get_login_cookies(request)
     ip=request.client.host if request.client else None
 
     try:
-        tokens=complete_oidc_login(ticket,binder,data.mfa_code,db,ip)
+        tokens=complete_oidc_login(ticket,binder,db,ip)
         response=json_response(tokens)
     except HTTPException as exc:
         response=error_response(exc)
@@ -91,13 +90,13 @@ def complete(data:GoogleLoginRequest,request:Request,db:Session=Depends(get_db))
     return clear_login_cookies(response)
 
 @router.post("/cancel")
-def cancel(data:GoogleLoginRequest,request:Request):
+def cancel(request:Request):
     ticket,binder=get_login_cookies(request)
     result=cancel_oidc_login(ticket,binder)
     return clear_login_cookies(json_response(result))
 
 @router.post("/revoke")
-async def revoke(data:GoogleLoginRequest,request:Request):
+async def revoke(request:Request):
     ticket,binder=get_login_cookies(request)
     try:
         result=await revoke_oidc_login(ticket,binder)

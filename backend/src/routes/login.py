@@ -13,7 +13,7 @@ router = APIRouter(prefix="/auth",tags=["Authentication"])
     responses={
         **ACTIVATION_ERROR_RESPONSES,
         401: {
-            "description":"Invalid credentials or MFA code",
+            "description":"Invalid credentials",
             "content":{"application/json":{"example":{"detail":"Invalid email or password"}}}
         }
     }

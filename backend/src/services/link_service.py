@@ -19,7 +19,7 @@ _CREATE_ROLES={"ADMIN","COORDINATOR","MEMBER"}
 _MANAGE_ALL_ROLES={"ADMIN","COORDINATOR"}
 _RESERVED_SLUGS={
     "account","accept-invite","admin","api","auth","backend-api","forgot-password",
-    "links","login","r","reset-password","security","setup-mfa","signup",
+    "links","login","r","reset-password","security","signup",
     "verify-email","verify-login-code","workspaces"
 }
 

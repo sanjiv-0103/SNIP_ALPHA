@@ -166,13 +166,6 @@ a { color: inherit; text-decoration: none; }
 .notice.error { border-color: #f3d9dc; background: #fff5f5; color: #923d49; }
 .verified-badge { display: inline-flex; padding: 4px 7px; border-radius: 5px; background: #e9f8ef; color: #27835a; font-weight: 700; }
 
-.mfa-setup { display: grid; justify-items: start; gap: 12px; }
-.qr-frame { display: grid; place-items: center; width: 164px; height: 164px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
-.qr-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.secret-row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-.secret-row code { padding: 9px 11px; border: 1px solid #e4e5ed; border-radius: 7px; background: #f8f8fb; color: #34394b; font-size: 12px; letter-spacing: 1px; }
-.mfa-setup .form { width: min(100%, 420px); }
-
 .welcome-strip { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 22px; margin-bottom: 16px; border: 1px solid #e0ddfb; border-radius: 12px; background: linear-gradient(110deg, #f7f6ff, #fff); }
 .welcome-strip h2 { margin-top: 6px; font-size: 20px; letter-spacing: -.6px; }
 .welcome-strip .muted { margin-top: 5px; }

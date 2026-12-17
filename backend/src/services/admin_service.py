@@ -146,8 +146,8 @@ def update_user(user_id,data:UserUpdateRequest,session,db):
         if not next_role:
             raise HTTPException(400,"Invalid role")
         if next_role.role_name=="ADMIN" and not password_only_dev_enabled():
-            if not user.email_verified_at or not user.mfa or not user.mfa.is_enabled:
-                raise HTTPException(400,"Admin must verify email and enable MFA before promotion")
+            if not user.email_verified_at:
+                raise HTTPException(400,"Admin must verify email before promotion")
     disabling=data.is_active is False and user.is_active
     demoting=(
         current_role.role_name=="ADMIN"
