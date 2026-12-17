@@ -1,4 +1,4 @@
-from fastapi import APIRouter,Depends,Query
+from fastapi import APIRouter,Depends,Query,Request
 from sqlalchemy.orm import Session
 from auth.database import AuthSession,get_db
 from auth.dependencies import get_current_session
@@ -108,14 +108,18 @@ def delete_share(
 ):
     return delete_link_share(link_id,share_id,session,db)
 
-def _redirect(slug,db):
-    destination=resolve_short_link(slug,db)
+def _redirect(slug,request,db):
+    client_ip=request.client.host if request.client else None
+    user_agent=request.headers.get("user-agent")
+    destination=resolve_short_link(
+        slug,db,client_ip=client_ip,user_agent=user_agent
+    )
     return RedirectResponse(destination,status_code=302,headers={"Cache-Control":"no-store"})
 
 @redirect_router.get("/{slug}",include_in_schema=False)
-def redirect_short_link(slug:str,db:Session=Depends(get_db)):
-    return _redirect(slug,db)
+def redirect_short_link(slug:str,request:Request,db:Session=Depends(get_db)):
+    return _redirect(slug,request,db)
 
 @root_redirect_router.get("/{slug}",include_in_schema=False)
-def redirect_root_slug(slug:str,db:Session=Depends(get_db)):
-    return _redirect(slug,db)
+def redirect_root_slug(slug:str,request:Request,db:Session=Depends(get_db)):
+    return _redirect(slug,request,db)
