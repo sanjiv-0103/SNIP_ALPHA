@@ -1,24 +1,21 @@
 import base64
 import io
-import math
 import os
 import re
 import secrets
 import logging
 from datetime import datetime,timedelta,timezone
 from fastapi import HTTPException
-from sqlalchemy import and_,case,func,select
-from sqlalchemy.dialects.postgresql import insert as postgresql_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy import and_,func,select
 from sqlalchemy.exc import IntegrityError
-from auth.database import Invitation,LinkClick,LinkShare,RateLimit,Role,ShortLink,User
+from redis.exceptions import RedisError
+from auth.database import Invitation,LinkClick,LinkShare,Role,ShortLink,User
 from services.audit_service import create_audit
+from services.redirect_rate_limiter import check_redirect_rate_limit
 from auth.tenant_context import set_public_redirect_context
 from services.storage_service import MINIO_ERRORS,upload_qr_png
 
 logger=logging.getLogger(__name__)
-_REDIRECT_RATE_LIMIT=300
-_RATE_LIMIT_WINDOW=timedelta(seconds=60)
 _AUTOMATED_USER_AGENT_MARKERS=(
     "bot","crawler","spider","preview","testclient","pytest",
     "playwright","selenium","python-requests","python-httpx",
@@ -370,36 +367,6 @@ def delete_link_share(link_id,share_id,session,db):
     db.commit()
     return {"message":"Link share revoked"}
 
-def _increment_redirect_rate_limit(db,ip_address,now):
-    dialect=db.get_bind().dialect.name
-    insert_statement={
-        "postgresql":postgresql_insert,
-        "sqlite":sqlite_insert
-    }.get(dialect)
-    if insert_statement is None:
-        raise RuntimeError(f"Redirect rate limiting is unsupported for database dialect: {dialect}")
-
-    expired=RateLimit.window_started_at<=now-_RATE_LIMIT_WINDOW
-    statement=insert_statement(RateLimit).values(
-        ip_address=ip_address,
-        window_started_at=now,
-        request_count=1
-    ).on_conflict_do_update(
-        index_elements=[RateLimit.ip_address],
-        set_={
-            "window_started_at":case(
-                (expired,now),
-                else_=RateLimit.window_started_at
-            ),
-            "request_count":case(
-                (expired,1),
-                (RateLimit.request_count<_REDIRECT_RATE_LIMIT+1,RateLimit.request_count+1),
-                else_=RateLimit.request_count
-            )
-        }
-    ).returning(RateLimit.request_count,RateLimit.window_started_at)
-    return db.execute(statement).one()
-
 def _is_automated_redirect(user_agent):
     normalized=(user_agent or "").lower()
     return any(marker in normalized for marker in _AUTOMATED_USER_AGENT_MARKERS)
@@ -414,19 +381,12 @@ def resolve_short_link(slug,db,client_ip=None,user_agent=None):
     if not link:
         raise HTTPException(404,"Link not found")
     now=datetime.now(timezone.utc)
-    request_count,window_started_at=_increment_redirect_rate_limit(
-        db,client_ip or "unknown",now
-    )
-    if request_count>_REDIRECT_RATE_LIMIT:
-        db.commit()
-        if window_started_at.tzinfo is None:
-            window_started_at=window_started_at.replace(tzinfo=timezone.utc)
-        retry_after=max(
-            1,
-            math.ceil(
-                (window_started_at+_RATE_LIMIT_WINDOW-now).total_seconds()
-            )
-        )
+    try:
+        allowed,retry_after=check_redirect_rate_limit(client_ip or "unknown")
+    except RedisError as exc:
+        logger.exception("Redirect rate limiter unavailable")
+        raise HTTPException(503,"Redirect rate limiting is temporarily unavailable") from exc
+    if not allowed:
         raise HTTPException(
             429,
             "Redirect rate limit exceeded",

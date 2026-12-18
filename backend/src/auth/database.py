@@ -290,18 +290,6 @@ class LinkClick(Base):
     clicked_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
     __table_args__ = (Index("ix_link_clicks_link_clicked","link_id","clicked_at"),)
 
-class RateLimit(Base):
-    __tablename__ = "rate_limits"
-    ip_address:Mapped[str] = mapped_column(String(45),primary_key=True)
-    window_started_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False)
-    request_count:Mapped[int] = mapped_column(Integer,nullable=False)
-    __table_args__ = (
-        CheckConstraint(
-            "request_count BETWEEN 1 AND 301",
-            name="ck_rate_limits_request_count"
-        ),
-    )
-
 class LinkShare(Base):
     __tablename__ = "link_shares"
     share_id:Mapped[int] = mapped_column(Integer,primary_key=True)
