@@ -5,7 +5,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "20261218_drop_redirect_rate_limits"
+revision: str = "20261218_rate_limit_drop"
 down_revision: Union[str,Sequence[str],None] = "8a6c1f3b92d0"
 branch_labels: Union[str,Sequence[str],None] = None
 depends_on: Union[str,Sequence[str],None] = None

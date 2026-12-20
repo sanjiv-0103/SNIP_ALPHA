@@ -374,11 +374,13 @@ def _is_automated_redirect(user_agent):
 def resolve_short_link(slug,db,client_ip=None,user_agent=None):
     set_public_redirect_context(db)
     link=db.scalar(select(ShortLink).where(
-        ShortLink.slug==slug,
-        ShortLink.is_active.is_(True),
-        ShortLink.deleted_at.is_(None)
+        ShortLink.slug==slug
     ))
     if not link:
+        raise HTTPException(404,"Link not found")
+    if link.deleted_at is not None:
+        raise HTTPException(410,"Link has been deleted")
+    if not link.is_active:
         raise HTTPException(404,"Link not found")
     now=datetime.now(timezone.utc)
     try:

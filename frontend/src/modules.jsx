@@ -344,7 +344,7 @@ export function LinksPanel({ user, onNotice }) {
         <div className="click-chart">{analytics.daily_clicks.map(day => <div className="chart-day" key={day.date} title={`${day.date}: ${day.clicks} clicks`}><span className="chart-bar" style={{ height: `${Math.max(4, day.clicks / maxClicks * 100)}%` }} /><small>{new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}</small></div>)}</div>
       </Panel>}
       {qr && <Panel title="QR code" description="Download this code or scan it to open the short link.">
-        <div className="qr-download"><img src={qr.image_url || qr.image_data_uri} alt={`QR code for ${qr.filename}`} /><a className="button button-primary" href={qr.image_url || qr.image_data_uri} download={qr.filename} target={qr.image_url ? '_blank' : undefined} rel={qr.image_url ? 'noreferrer' : undefined}>Download PNG</a><button className="button button-quiet" onClick={() => setQr(null)}>Close</button></div>
+        <div className="qr-download"><img src={qr.image_url || qr.image_data_uri} alt={`QR code for ${qr.filename}`} /><a className="button button-primary"href={qr.image_data_uri}download={qr.filename}>Download PNG</a><button className="button button-quiet" onClick={() => setQr(null)}>Close</button></div>
       </Panel>}
     </>
   )

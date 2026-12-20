@@ -1,22 +1,38 @@
+# Python environment and cache
 .venv/
+venv/
 __pycache__/
 *.pyc
-.env
-.vscode/
 .pytest_cache/
-node_modules/
-backend/bin/
-backend/minio-data/
-/backend/src/test_minio.py
-/Snip — Category A mini SaaS screens*.pdf
 
+# Environment variables
 .env
 .env.*
 !.env.example
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Frontend dependencies and build
 node_modules/
 dist/
+
+# Local backend storage
+/backend/bin/
+/backend/minio-data/
+
+# Testing files
+/backend/tests/
+/backend/src/test_minio.py
+
+# Test coverage and logs
+.coverage
+htmlcov/
 *.log
+
+# Local project documents
+/Snip — Category A mini SaaS screens*.pdf
+
+# API testing collections
+/postman/

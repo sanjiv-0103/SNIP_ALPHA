@@ -301,7 +301,7 @@ class LinkShare(Base):
     created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
     __table_args__ = (
         UniqueConstraint("link_id","user_id",name="uq_link_shares_link_user"),
-        ForeignKeyConstraint(["tenant_id","link_id"],["short_links.tenant_id","short_links.link_id"]),
+        ForeignKeyConstraint(["tenant_id","link_id"],["short_links.tenant_id","short_links.link_id"],ondelete="CASCADE"),
         ForeignKeyConstraint(["tenant_id","user_id"],["users.tenant_id","users.user_id"]),
         ForeignKeyConstraint(["tenant_id","created_by"],["users.tenant_id","users.user_id"]),
         CheckConstraint("expires_at > created_at",name="ck_link_shares_expiry_after_create"),
