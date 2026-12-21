@@ -4,6 +4,8 @@ import os
 import re
 import secrets
 import logging
+from services.rabbitmq_service import publish_click
+from pika.exceptions import AMQPError
 from datetime import datetime,timedelta,timezone
 from fastapi import HTTPException
 from sqlalchemy import and_,func,select
@@ -394,7 +396,15 @@ def resolve_short_link(slug,db,client_ip=None,user_agent=None):
             "Redirect rate limit exceeded",
             headers={"Retry-After":str(retry_after)}
         )
-    if not _is_automated_redirect(user_agent):
-        db.add(LinkClick(link_id=link.link_id,clicked_at=now))
+    link_id=link.link_id
+    destination=link.destination_url
     db.commit()
-    return link.destination_url
+    if not _is_automated_redirect(user_agent):
+        try:
+            publish_click(link_id,now)
+        except (AMQPError,OSError) as exc:
+            logger.exception("Click publishing failed")
+            raise HTTPException(
+                503,"Click processing is temporarily unavailable"
+            ) from exc
+    return destination

@@ -284,11 +284,15 @@ class ShortLink(Base):
     )
 
 class LinkClick(Base):
-    __tablename__ = "link_clicks"
-    click_id:Mapped[int] = mapped_column(Integer,primary_key=True)
-    link_id:Mapped[int] = mapped_column(ForeignKey("short_links.link_id",ondelete="CASCADE"),nullable=False,index=True)
-    clicked_at:Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
-    __table_args__ = (Index("ix_link_clicks_link_clicked","link_id","clicked_at"),)
+    __tablename__="link_clicks"
+    click_id:Mapped[int]=mapped_column(Integer,primary_key=True)
+    link_id:Mapped[int]=mapped_column(ForeignKey("short_links.link_id",ondelete="CASCADE"),nullable=False,index=True)
+    clicked_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
+    event_id:Mapped[str|None]=mapped_column(String(36),nullable=True)
+    __table_args__=(
+        Index("ix_link_clicks_link_clicked","link_id","clicked_at"),
+        UniqueConstraint("event_id",name="uq_link_clicks_event_id"),
+    )
 
 class LinkShare(Base):
     __tablename__ = "link_shares"
@@ -306,4 +310,24 @@ class LinkShare(Base):
         ForeignKeyConstraint(["tenant_id","created_by"],["users.tenant_id","users.user_id"]),
         CheckConstraint("expires_at > created_at",name="ck_link_shares_expiry_after_create"),
         Index("ix_link_shares_tenant_user_expiry","tenant_id","user_id","expires_at"),
+    )
+
+class Report(Base):
+    __tablename__="reports"
+    report_id:Mapped[int]=mapped_column(Integer,primary_key=True)
+    tenant_id:Mapped[int]=mapped_column(ForeignKey("tenants.tenant_id"),nullable=False,index=True)
+    requested_by:Mapped[int]=mapped_column(Integer,nullable=False)
+    status:Mapped[str]=mapped_column(String(20),default="queued",nullable=False)
+    format:Mapped[str]=mapped_column(String(10),default="csv",nullable=False)
+    object_name:Mapped[str|None]=mapped_column(Text,nullable=True)
+    error:Mapped[str|None]=mapped_column(Text,nullable=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
+    started_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    ready_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    expires_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False)
+    __table_args__=(
+        ForeignKeyConstraint(["tenant_id","requested_by"],["users.tenant_id","users.user_id"]),
+        CheckConstraint("status IN ('queued','running','ready','failed')",name="ck_reports_status"),
+        CheckConstraint("format IN ('csv')",name="ck_reports_format"),
+        Index("ix_reports_tenant_created","tenant_id","created_at"),
     )

@@ -18,6 +18,7 @@ from routes.classic_session import router as classic_session_router
 from routes.admin import router as admin_router
 from routes.workspaces import router as workspaces_router
 from routes.links import redirect_router,root_redirect_router,router as links_router
+from routes.reports import router as reports_router
 from jobs.purge_expired_links import run_cleanup_job
 
 logger=logging.getLogger(__name__)
@@ -47,7 +48,8 @@ async def lifespan(app:FastAPI)->AsyncGenerator[None,None]:
             await cleanup_task
         except asyncio.CancelledError:
             pass
-        del app.state.link_cleanup_task
+        if hasattr(app.state,"link_cleanup_task"):
+            del app.state.link_cleanup_task
 
 
 app = FastAPI(lifespan=lifespan)
@@ -75,6 +77,7 @@ app.include_router(workspaces_router)
 app.include_router(links_router)
 app.include_router(redirect_router)
 app.include_router(root_redirect_router)
+app.include_router(reports_router)
 
 @app.get("/")
 def home():

@@ -23,7 +23,8 @@ dist/
 /backend/minio-data/
 
 # Testing files
-/backend/tests/
+/backend/tests/*
+!/backend/tests/test_click_writer_recovery.py
 /backend/src/test_minio.py
 
 # Test coverage and logs

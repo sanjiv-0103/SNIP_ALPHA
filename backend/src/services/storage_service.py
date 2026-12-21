@@ -64,4 +64,33 @@ def delete_qr_png(link_id):
     client.remove_object(bucket, f"qr/{link_id}.png")
 
 
+def upload_report(report_id, tenant_id, csv_bytes):
+    client=get_minio_client()
+    bucket=ensure_qr_bucket(client)
+    object_name=f"reports/{tenant_id}/{report_id}.csv"
+    client.put_object(
+        bucket,
+        object_name,
+        io.BytesIO(csv_bytes),
+        length=len(csv_bytes),
+        content_type="text/csv",
+    )
+    download_url=client.presigned_get_object(
+        bucket,
+        object_name,
+        expires=timedelta(days=7),
+    )
+    return object_name,download_url
+
+
+def get_report_download_url(object_name):
+    client=get_minio_client()
+    bucket=get_qr_bucket()
+    return client.presigned_get_object(
+        bucket,
+        object_name,
+        expires=timedelta(days=7),
+    )
+
+
 MINIO_ERRORS = (MinioException, S3Error, HTTPError, OSError, RuntimeError)

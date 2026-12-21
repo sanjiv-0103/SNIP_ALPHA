@@ -1,0 +1,22 @@
+services:
+  report-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.report-worker
+    container_name: snip-report-worker
+    env_file:
+      - ./backend/.env.worker
+    networks:
+      - snip-network
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    container_name: snip-click-worker
+    env_file:
+      - ./backend/.env.worker
+    networks:
+      - snip-network
+networks:
+  snip-network:
+    external: true

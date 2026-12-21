@@ -1,0 +1,65 @@
+import os
+import json
+from uuid import uuid4
+from pathlib import Path
+import pika
+from dotenv import load_dotenv
+load_dotenv(Path(__file__).resolve().parents[2]/".env")
+CLICK_QUEUE="clicks.write"
+REPORT_QUEUE="reports.generate"
+def get_rabbitmq_connection():
+    url=os.environ["RABBITMQ_URL"]
+    params=pika.URLParameters(url)
+    params.blocked_connection_timeout=10
+    return pika.BlockingConnection(params)
+def declare_click_queue(channel):
+    return channel.queue_declare(
+        queue=CLICK_QUEUE,
+        durable=True
+    )
+
+def declare_report_queue(channel):
+    return channel.queue_declare(
+        queue=REPORT_QUEUE,
+        durable=True
+    )
+
+def publish_report(report_id):
+    with get_rabbitmq_connection() as connection:
+        channel=connection.channel()
+        declare_report_queue(channel)
+        channel.confirm_delivery()
+        channel.basic_publish(
+            exchange="",
+            routing_key=REPORT_QUEUE,
+            body=json.dumps({"report_id":report_id}).encode(),
+            properties=pika.BasicProperties(
+                delivery_mode=2,
+                content_type="application/json",
+                message_id=str(report_id)
+            ),
+            mandatory=True
+        )
+def publish_click(link_id,clicked_at,event_id=None):
+    event_id=event_id or str(uuid4())
+    event={
+        "event_id":event_id,
+        "link_id":link_id,
+        "clicked_at":clicked_at.isoformat()
+    }
+    with get_rabbitmq_connection() as connection:
+        channel=connection.channel()
+        declare_click_queue(channel)
+        channel.confirm_delivery()
+        channel.basic_publish(
+            exchange="",
+            routing_key=CLICK_QUEUE,
+            body=json.dumps(event).encode(),
+            properties=pika.BasicProperties(
+                delivery_mode=2,
+                content_type="application/json",
+                message_id=event_id
+            ),
+            mandatory=True
+        )
+    return event_id
