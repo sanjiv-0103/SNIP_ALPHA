@@ -36,6 +36,7 @@ pydantic_core==2.50.5
 PyJWT==2.15.1
 python-dotenv==1.2.4
 qrcode==8.2
+reportlab==4.4.10
 redis==6.4.0
 SQLAlchemy==2.0.59
 starlette==1.7.0

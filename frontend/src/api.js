@@ -70,6 +70,7 @@ export async function request(path,method='GET',body,options={}){
     const headers={Accept:'application/json'}
     if(body!==undefined)headers['Content-Type']='application/json'
     if(options.auth!==false&&tokens.access_token)headers.Authorization='Bearer '+tokens.access_token
+    if(options.headers)Object.assign(headers,options.headers)
     const res=await fetch(path==='/'?'/backend-api/':path,{method,headers,credentials:'same-origin',cache:'no-store',redirect:'error',body:body===undefined?undefined:JSON.stringify(body)})
     const data=await res.json().catch(()=>({}))
     result={ok:res.ok,status:res.status,data}

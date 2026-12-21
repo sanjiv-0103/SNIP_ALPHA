@@ -64,16 +64,22 @@ def delete_qr_png(link_id):
     client.remove_object(bucket, f"qr/{link_id}.png")
 
 
-def upload_report(report_id, tenant_id, csv_bytes):
+def upload_report(report_id, tenant_id, file_bytes, file_format="csv"):
     client=get_minio_client()
     bucket=ensure_qr_bucket(client)
-    object_name=f"reports/{tenant_id}/{report_id}.csv"
+    content_types={
+        "csv":"text/csv",
+        "pdf":"application/pdf",
+    }
+    if file_format not in content_types:
+        raise ValueError("Unsupported report format")
+    object_name=f"reports/{tenant_id}/{report_id}.{file_format}"
     client.put_object(
         bucket,
         object_name,
-        io.BytesIO(csv_bytes),
-        length=len(csv_bytes),
-        content_type="text/csv",
+        io.BytesIO(file_bytes),
+        length=len(file_bytes),
+        content_type=content_types[file_format],
     )
     download_url=client.presigned_get_object(
         bucket,

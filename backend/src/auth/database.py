@@ -1,8 +1,8 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
-from datetime import datetime
-from sqlalchemy import String,ForeignKey,Integer,Boolean,DateTime,Text,UniqueConstraint,CheckConstraint,ForeignKeyConstraint,Index,create_engine,text
+from datetime import date,datetime
+from sqlalchemy import String,ForeignKey,Integer,Boolean,Date,DateTime,Text,UniqueConstraint,CheckConstraint,ForeignKeyConstraint,Index,create_engine,text
 from sqlalchemy.orm import Mapped,mapped_column,DeclarativeBase,relationship,sessionmaker
 from sqlalchemy.sql import func
 
@@ -319,6 +319,9 @@ class Report(Base):
     requested_by:Mapped[int]=mapped_column(Integer,nullable=False)
     status:Mapped[str]=mapped_column(String(20),default="queued",nullable=False)
     format:Mapped[str]=mapped_column(String(10),default="csv",nullable=False)
+    start_date:Mapped[date]=mapped_column(Date,default=date.today,nullable=False)
+    end_date:Mapped[date]=mapped_column(Date,default=date.today,nullable=False)
+    idempotency_key:Mapped[str|None]=mapped_column(String(64),nullable=True)
     object_name:Mapped[str|None]=mapped_column(Text,nullable=True)
     error:Mapped[str|None]=mapped_column(Text,nullable=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
@@ -328,6 +331,9 @@ class Report(Base):
     __table_args__=(
         ForeignKeyConstraint(["tenant_id","requested_by"],["users.tenant_id","users.user_id"]),
         CheckConstraint("status IN ('queued','running','ready','failed')",name="ck_reports_status"),
-        CheckConstraint("format IN ('csv')",name="ck_reports_format"),
+        CheckConstraint("format IN ('csv','pdf')",name="ck_reports_format"),
+        CheckConstraint("start_date <= end_date",name="ck_reports_date_range"),
+        UniqueConstraint("tenant_id","idempotency_key",name="uq_reports_tenant_idempotency"),
         Index("ix_reports_tenant_created","tenant_id","created_at"),
+        Index("ix_reports_tenant_page","tenant_id","report_id"),
     )

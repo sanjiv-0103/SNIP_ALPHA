@@ -75,9 +75,9 @@ app.include_router(classic_session_router)
 app.include_router(admin_router)
 app.include_router(workspaces_router)
 app.include_router(links_router)
+app.include_router(reports_router)
 app.include_router(redirect_router)
 app.include_router(root_redirect_router)
-app.include_router(reports_router)
 
 @app.get("/")
 def home():

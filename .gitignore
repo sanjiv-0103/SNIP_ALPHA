@@ -25,6 +25,8 @@ dist/
 # Testing files
 /backend/tests/*
 !/backend/tests/test_click_writer_recovery.py
+!/backend/tests/test_report_lifecycle.py
+!/backend/tests/test_reports_q5.py
 /backend/src/test_minio.py
 
 # Test coverage and logs

@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[2]/".env")
 CLICK_QUEUE="clicks.write"
 REPORT_QUEUE="reports.generate"
+REPORT_DLQ="reports.build.dlq"
 def get_rabbitmq_connection():
     url=os.environ["RABBITMQ_URL"]
     params=pika.URLParameters(url)
@@ -19,12 +20,17 @@ def declare_click_queue(channel):
     )
 
 def declare_report_queue(channel):
-    return channel.queue_declare(
+    result=channel.queue_declare(
         queue=REPORT_QUEUE,
         durable=True
     )
+    channel.queue_declare(
+        queue=REPORT_DLQ,
+        durable=True
+    )
+    return result
 
-def publish_report(report_id):
+def publish_report(report_id,tenant_id,requested_by):
     with get_rabbitmq_connection() as connection:
         channel=connection.channel()
         declare_report_queue(channel)
@@ -32,11 +38,16 @@ def publish_report(report_id):
         channel.basic_publish(
             exchange="",
             routing_key=REPORT_QUEUE,
-            body=json.dumps({"report_id":report_id}).encode(),
+            body=json.dumps({
+                "report_id":report_id,
+                "tenant_id":tenant_id,
+                "requested_by":requested_by,
+            }).encode(),
             properties=pika.BasicProperties(
                 delivery_mode=2,
                 content_type="application/json",
-                message_id=str(report_id)
+                message_id=str(report_id),
+                headers={"x-report-attempt":0},
             ),
             mandatory=True
         )
