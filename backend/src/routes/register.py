@@ -2,7 +2,8 @@ from datetime import datetime,timezone
 from auth.database import EmailVerification
 from auth.dev_auth import password_only_dev_enabled
 from services.otp_service import generate_otp,hash_otp,otp_expiry
-from services.email_service import send_email,render_template
+from services.email_service import render_template
+from services.email_delivery_service import enqueue_otp_email
 from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -96,6 +97,7 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
             email=email,
             tenant_id=tenant.tenant_id,
             role_id=roles["ADMIN"].role_id,
+            role=roles["ADMIN"],
             is_active=password_only_dev,
             email_verified_at=now if password_only_dev else None
         )
@@ -141,11 +143,16 @@ def register(data:RegisterRequest,db:Session=Depends(get_db)):
         if password_only_dev:
             return response
         try:
-            send_email(
-                email,
-                "Verify your SNIP_ALPHA email",
-                f"Your verification code is {otp}. It expires in 10 minutes.",
-                html
+            enqueue_otp_email(
+                db,
+                admin,
+                f"email-verification:{verification.verification_id}",
+                {
+                    "to_email":email,
+                    "subject":"Verify your SNIP_ALPHA email",
+                    "body":f"Your verification code is {otp}. It expires in 10 minutes.",
+                    "html_body":html,
+                },
             )
         except RuntimeError:
             raise HTTPException(

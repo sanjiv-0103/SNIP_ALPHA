@@ -9,6 +9,7 @@ from services.otp_service import (
     generate_otp,hash_otp,verify_otp,is_expired,attempts_exceeded,OTP_MAX_ATTEMPTS
 )
 from services.email_service import send_email,render_template
+from services.email_delivery_service import enqueue_otp_email
 from services.audit_service import create_audit
 
 FRONTEND_URL=os.getenv("FRONTEND_URL","http://localhost:3000")
@@ -35,7 +36,7 @@ def invalidate_tokens(db,user_id,now):
         PasswordResetToken.invalidated_at.is_(None)
     ).values(invalidated_at=now))
 
-def deliver_reset(user,token,reset_type):
+def deliver_reset(user,token,reset_type,db=None,record=None):
     name=user.user_name.split()[0]
     workspace=user.tenant.tenant_name
 
@@ -57,9 +58,21 @@ def deliver_reset(user,token,reset_type):
         )
         body=f"Reset your password here: {url}. Valid for 30 minutes."
 
-    return send_email(
-        user.email,"SNIP_ALPHA Password Reset",body,html
-    )
+    if reset_type=="OTP":
+        if db is None or record is None:
+            raise RuntimeError("OTP email delivery requires a persisted reset request")
+        return enqueue_otp_email(
+            db,
+            user,
+            f"password-reset:{record.reset_id}",
+            {
+                "to_email":user.email,
+                "subject":"SNIP_ALPHA Password Reset",
+                "body":body,
+                "html_body":html,
+            },
+        )
+    return send_email(user.email,"SNIP_ALPHA Password Reset",body,html)
 
 def request_reset(data,db):
     user=get_user(data.email,db)
@@ -111,7 +124,7 @@ def request_reset(data,db):
     db.commit()
 
     try:
-        deliver_reset(user,token,data.reset_type)
+        deliver_reset(user,token,data.reset_type,db,record)
     except RuntimeError:
         create_audit(
             db,user.tenant_id,None,

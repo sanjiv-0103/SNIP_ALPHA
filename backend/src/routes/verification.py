@@ -9,7 +9,8 @@ from services.otp_service import (
     generate_otp,hash_otp,otp_expiry,
     verify_otp,is_expired,attempts_exceeded
 )
-from services.email_service import send_email,render_template
+from services.email_service import render_template
+from services.email_delivery_service import enqueue_otp_email
 
 router=APIRouter(prefix="/auth",tags=["Verification"])
 logger=logging.getLogger("uvicorn.error")
@@ -111,18 +112,17 @@ def resend_verification(data:ResendOTPRequest,db:Session=Depends(get_db)):
     logger.info("Verification OTP record created")
 
     try:
-        result=send_email(
-            email,
-            "SNIP_ALPHA verification code",
-            f"Your verification code is {otp}. Valid for 10 minutes.",
-            html
+        enqueue_otp_email(
+            db,
+            user,
+            f"email-verification:{verification.verification_id}",
+            {
+                "to_email":email,
+                "subject":"SNIP_ALPHA verification code",
+                "body":f"Your verification code is {otp}. Valid for 10 minutes.",
+                "html_body":html,
+            },
         )
-
-        logger.info(
-            "Verification email delivery status: %s",
-            result.get("status","unknown")
-        )
-
     except RuntimeError:
-        logger.error("Verification email delivery failed")
+        logger.exception("Verification OTP could not be queued")
     return response

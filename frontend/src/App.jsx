@@ -106,6 +106,10 @@ function AdminUsers({ onNotice, currentUserId }) {
   const [filter, setFilter] = useState('ALL')
   const [refreshKey, setRefreshKey] = useState(0)
   const [busyId, setBusyId] = useState(null)
+  const [emailLogs, setEmailLogs] = useState([])
+  const [emailLogsError, setEmailLogsError] = useState('')
+  const [emailLogsLoading, setEmailLogsLoading] = useState(true)
+  const [emailRetryId, setEmailRetryId] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -119,6 +123,21 @@ function AdminUsers({ onNotice, currentUserId }) {
       setLoading(false)
     }
     loadUsers()
+    return () => { active = false }
+  }, [refreshKey])
+
+  useEffect(() => {
+    let active = true
+    async function loadEmailLogs() {
+      setEmailLogsLoading(true)
+      setEmailLogsError('')
+      const result = await request('/admin/email-logs?limit=50')
+      if (!active) return
+      if (result.ok && Array.isArray(result.data)) setEmailLogs(result.data)
+      else setEmailLogsError(description(result))
+      setEmailLogsLoading(false)
+    }
+    loadEmailLogs()
     return () => { active = false }
   }, [refreshKey])
 
@@ -173,6 +192,19 @@ function AdminUsers({ onNotice, currentUserId }) {
     if (result.ok) onNotice('Password reset link sent.')
     else setError(description(result))
     setBusyId(null)
+  }
+
+  async function retryEmail(emailLog) {
+    setEmailRetryId(emailLog.email_log_id)
+    setEmailLogsError('')
+    const result = await request(`/admin/email-logs/${emailLog.email_log_id}/retry`, 'POST', {})
+    if (result.ok) {
+      onNotice('Email retry queued.')
+      refresh()
+    } else {
+      setEmailLogsError(description(result))
+    }
+    setEmailRetryId(null)
   }
 
   const statusLabel = status => ({
@@ -247,6 +279,38 @@ function AdminUsers({ onNotice, currentUserId }) {
           </div>
         ) : <div className="empty-state">{users.length ? 'No users match these filters.' : 'No users are available for this company yet.'}</div>}
         <p className="form-footnote">Role changes and account status updates are audited. Disabling a person revokes their active sessions; the final active admin cannot be disabled or demoted.</p>
+      </Panel>
+      <Panel title="Invitation email delivery" description="Review delivery attempts and retry failed invitation emails.">
+        <div className="table-tools">
+          <div className="link-summary">{emailLogs.length} recent {emailLogs.length === 1 ? 'email' : 'emails'}</div>
+          <button className="button button-quiet button-small" onClick={refresh} disabled={emailLogsLoading}>Refresh</button>
+        </div>
+        <StatusNotice tone="error">{emailLogsError}</StatusNotice>
+        {emailLogsLoading ? <div className="empty-state">Loading email delivery history…</div> : emailLogs.length ? (
+          <div className="email-log-list">
+            {emailLogs.map(emailLog => (
+              <article className="email-log-card" key={emailLog.email_log_id}>
+                <div>
+                  <strong>{emailLog.recipient_email}</strong>
+                  <p>{emailLog.subject}</p>
+                  <small>
+                    {emailLog.status} · {emailLog.total_attempts} {emailLog.total_attempts === 1 ? 'attempt' : 'attempts'}
+                    {emailLog.last_error ? ` · ${emailLog.last_error}` : ''}
+                  </small>
+                </div>
+                {emailLog.status === 'FAILED' && (
+                  <button
+                    className="button button-quiet button-small"
+                    disabled={emailRetryId === emailLog.email_log_id}
+                    onClick={() => retryEmail(emailLog)}
+                  >
+                    {emailRetryId === emailLog.email_log_id ? 'Queueing…' : 'Retry'}
+                  </button>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : <div className="empty-state">No invitation email activity yet.</div>}
       </Panel>
       <Panel id="invite-form" title="Invite a teammate" description="The API accepts Coordinator, Member, or Viewer roles; expiry is 24 hours, 48 hours, or 7 days.">
         <Form spec={specs.invite} onSuccess={() => refresh()} />

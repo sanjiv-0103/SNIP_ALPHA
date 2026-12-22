@@ -224,14 +224,47 @@ class Invitation(Base):
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id","invited_by"],["users.tenant_id","users.user_id"]),
         ForeignKeyConstraint(["tenant_id","role_id"],["roles.tenant_id","roles.role_id"]),
+        UniqueConstraint("tenant_id","invitation_id",name="uq_invitations_tenant_id"),
         CheckConstraint("email = lower(email)"),
         CheckConstraint("expires_at > created_at"),
         CheckConstraint("accepted_at IS NULL OR revoked_at IS NULL")
     )
 
+class EmailLog(Base):
+    __tablename__="email_logs"
+    email_log_id:Mapped[int]=mapped_column(Integer,primary_key=True)
+    tenant_id:Mapped[int]=mapped_column(Integer,nullable=False)
+    invitation_id:Mapped[int|None]=mapped_column(Integer,nullable=True)
+    actor_user_id:Mapped[int]=mapped_column(Integer,nullable=False)
+    idempotency_key:Mapped[str]=mapped_column(String(100),nullable=False)
+    recipient_email:Mapped[str]=mapped_column(String(254),nullable=False)
+    subject:Mapped[str]=mapped_column(String(255),nullable=False)
+    payload_ciphertext:Mapped[str|None]=mapped_column(Text,nullable=True)
+    status:Mapped[str]=mapped_column(String(20),nullable=False,default="QUEUED")
+    priority:Mapped[int]=mapped_column(Integer,nullable=False,default=5,server_default=text("5"))
+    attempt_count:Mapped[int]=mapped_column(Integer,nullable=False,default=0,server_default=text("0"))
+    total_attempts:Mapped[int]=mapped_column(Integer,nullable=False,default=0,server_default=text("0"))
+    retry_generation:Mapped[int]=mapped_column(Integer,nullable=False,default=0,server_default=text("0"))
+    last_error:Mapped[str|None]=mapped_column(String(255),nullable=True)
+    last_attempt_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    next_attempt_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    sent_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
+    updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),server_default=func.now(),onupdate=func.now(),nullable=False)
+    __table_args__=(
+        UniqueConstraint("tenant_id","idempotency_key",name="uq_email_logs_tenant_idempotency"),
+        UniqueConstraint("tenant_id","invitation_id",name="uq_email_logs_tenant_invitation"),
+        ForeignKeyConstraint(["tenant_id","invitation_id"],["invitations.tenant_id","invitations.invitation_id"],ondelete="CASCADE"),
+        ForeignKeyConstraint(["tenant_id","actor_user_id"],["users.tenant_id","users.user_id"]),
+        CheckConstraint("status IN ('QUEUED','RETRYING','SENT','FAILED')",name="ck_email_logs_status"),
+        CheckConstraint("priority BETWEEN 0 AND 10",name="ck_email_logs_priority"),
+        CheckConstraint("attempt_count >= 0 AND total_attempts >= 0 AND retry_generation >= 0",name="ck_email_logs_attempts"),
+        Index("ix_email_logs_tenant_created","tenant_id","created_at"),
+        Index("ix_email_logs_tenant_status_created","tenant_id","status","created_at"),
+    )
+
 class PasswordResetToken(Base):
     __tablename__ = "password_reset_tokens"
-
     reset_id:Mapped[int] = mapped_column(primary_key=True)
     user_id:Mapped[int] = mapped_column(ForeignKey("users.user_id"),index=True)
     reset_type:Mapped[str] = mapped_column(String(20))

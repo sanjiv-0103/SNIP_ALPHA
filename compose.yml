@@ -17,6 +17,15 @@ services:
       - ./backend/.env.worker
     networks:
       - snip-network
+  email-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.email-worker
+    container_name: snip-email-worker
+    env_file:
+      - ./backend/.env.worker
+    networks:
+      - snip-network
   worker:
     build:
       context: ./backend

@@ -2,10 +2,12 @@ import os
 from datetime import datetime,timedelta,timezone
 from fastapi import HTTPException
 from sqlalchemy import select,func
+from sqlalchemy.orm import object_session
 from auth.database import Tenant,User,Role,Authentication,Invitation
 from auth.rbac import has_permission
 from auth.security import hash_password,create_refresh_token,hash_token
-from services.email_service import send_email,render_template
+from services.email_service import render_template
+from services.email_delivery_service import enqueue_invitation_email
 from services.session_service import create_session
 from services.audit_service import create_audit
 from services.otp_service import is_expired
@@ -92,24 +94,15 @@ def deliver_invitation(invitation,inviter,role,token,hours):
         expires_at=invitation.expires_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     )
 
-    try:
-        result = send_email(
-            invitation.email,
-            "SNIP_ALPHA Workspace Invitation",
-            f"Accept your invitation here: {url}",
-            html
-        )
-    except RuntimeError:
-        raise HTTPException(503,detail={
-            "message":"Invitation saved. Email delivery failed.",
-            "invitation_id":invitation.invitation_id
-        })
-
-    return {
-        "message":"Invitation email submitted" if result["status"]=="sent" else "Invitation saved in mock mode",
-        "invitation_id":invitation.invitation_id,
-        "expires_in_hours":hours
-    }
+    db=object_session(invitation)
+    if db is None:
+        raise RuntimeError("Invitation email must be queued from an active database session")
+    return enqueue_invitation_email(db,invitation,{
+        "to_email":invitation.email,
+        "subject":"SNIP_ALPHA Workspace Invitation",
+        "body":f"Accept your invitation here: {url}",
+        "html_body":html,
+    })
 
 def create_invitation(data,session,db):
     inviter = session.user

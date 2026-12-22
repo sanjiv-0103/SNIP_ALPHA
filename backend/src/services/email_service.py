@@ -20,6 +20,11 @@ SMTP_ENABLED=os.getenv("SMTP_ENABLED","false").lower()=="true"
 SMTP_TIMEOUT=int(os.getenv("SMTP_TIMEOUT","10"))
 SMTP_USE_TLS=os.getenv("SMTP_USE_TLS","true").lower()=="true"
 SMTP_USE_AUTH=os.getenv("SMTP_USE_AUTH","true").lower()=="true"
+SMTP_ALLOWED_INSECURE_HOSTS={
+    host.strip().lower()
+    for host in os.getenv("SMTP_ALLOWED_INSECURE_HOSTS","").split(",")
+    if host.strip()
+} | {"127.0.0.1","localhost","::1"}
 
 TEMPLATE_DIR=Path(__file__).resolve().parents[1]/"templates"
 
@@ -36,8 +41,8 @@ def send_email(to_email:str,subject:str,body:str,html_body:str|None=None):
     if SMTP_USE_AUTH and not SMTP_USE_TLS:
         raise RuntimeError("SMTP authentication requires TLS")
 
-    if not SMTP_USE_TLS and SMTP_HOST not in {"127.0.0.1","localhost","::1"}:
-        raise RuntimeError("Unencrypted SMTP is restricted to localhost")
+    if not SMTP_USE_TLS and SMTP_HOST.lower() not in SMTP_ALLOWED_INSECURE_HOSTS:
+        raise RuntimeError("Unencrypted SMTP is restricted to explicitly allowed local hosts")
 
     message=EmailMessage()
     message["From"]=formataddr((SMTP_SENDER_NAME,SMTP_EMAIL))
