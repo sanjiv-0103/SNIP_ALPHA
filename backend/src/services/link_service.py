@@ -4,14 +4,15 @@ import os
 import re
 import secrets
 import logging
-from services.rabbitmq_service import publish_click
+from uuid import uuid4
+from services.rabbitmq_service import publish_click,publish_link_share_notification
 from pika.exceptions import AMQPError
 from datetime import datetime,timedelta,timezone
 from fastapi import HTTPException
 from sqlalchemy import and_,func,select
 from sqlalchemy.exc import IntegrityError
 from redis.exceptions import RedisError
-from auth.database import Invitation,LinkClick,LinkShare,Role,ShortLink,User
+from auth.database import Invitation,LinkClick,LinkShare,Role,ShareNotification,ShortLink,User
 from services.audit_service import create_audit
 from services.redirect_rate_limiter import check_redirect_rate_limit
 from auth.tenant_context import set_public_redirect_context
@@ -335,6 +336,17 @@ def create_link_share(link_id,data,session,db):
             expires_at=expires_at
         )
         db.add(share)
+    event_id=str(uuid4())
+    db.add(ShareNotification(
+        tenant_id=session.user.tenant_id,
+        recipient_user_id=user.user_id,
+        shared_by_user_id=session.user.user_id,
+        link_id=link.link_id,
+        event_id=event_id,
+        link_title=link.title,
+        link_slug=link.slug,
+        expires_at=expires_at,
+    ))
     create_audit(
         db,session.user.tenant_id,session.user.user_id,
         "SHORT_LINK_SHARED",
@@ -342,6 +354,17 @@ def create_link_share(link_id,data,session,db):
     )
     db.commit()
     db.refresh(share)
+    try:
+        publish_link_share_notification(
+            session.user.tenant_id,
+            event_id,
+            session.user.user_id,
+        )
+    except (AMQPError,OSError) as exc:
+        logger.exception("Link-share notification publishing failed")
+        raise HTTPException(
+            503,"Link-share notifications are temporarily unavailable"
+        ) from exc
     return {
         "share_id":share.share_id,
         "user_id":share.user_id,

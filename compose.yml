@@ -8,6 +8,15 @@ services:
       - ./backend/.env.worker
     networks:
       - snip-network
+  share-notification-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.share-notification-worker
+    container_name: snip-share-notification-worker
+    env_file:
+      - ./backend/.env.worker
+    networks:
+      - snip-network
   worker:
     build:
       context: ./backend

@@ -312,6 +312,38 @@ class LinkShare(Base):
         Index("ix_link_shares_tenant_user_expiry","tenant_id","user_id","expires_at"),
     )
 
+class ShareNotification(Base):
+    __tablename__="share_notifications"
+    notification_id:Mapped[int]=mapped_column(Integer,primary_key=True)
+    tenant_id:Mapped[int]=mapped_column(Integer,nullable=False)
+    recipient_user_id:Mapped[int]=mapped_column(Integer,nullable=False)
+    shared_by_user_id:Mapped[int]=mapped_column(Integer,nullable=False)
+    link_id:Mapped[int]=mapped_column(Integer,nullable=False)
+    event_id:Mapped[str]=mapped_column(String(36),nullable=False)
+    link_title:Mapped[str|None]=mapped_column(String(140),nullable=True)
+    link_slug:Mapped[str]=mapped_column(String(32),nullable=False)
+    expires_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False)
+    email_sent_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),server_default=func.now(),nullable=False)
+    __table_args__=(
+        UniqueConstraint("tenant_id","event_id",name="uq_share_notifications_tenant_event"),
+        ForeignKeyConstraint(
+            ["tenant_id","recipient_user_id"],
+            ["users.tenant_id","users.user_id"],
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id","shared_by_user_id"],
+            ["users.tenant_id","users.user_id"],
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id","link_id"],
+            ["short_links.tenant_id","short_links.link_id"],
+        ),
+        Index(
+            "ix_share_notifications_recipient_created",
+            "tenant_id","recipient_user_id","created_at",
+        ),
+    )
 class Report(Base):
     __tablename__="reports"
     report_id:Mapped[int]=mapped_column(Integer,primary_key=True)

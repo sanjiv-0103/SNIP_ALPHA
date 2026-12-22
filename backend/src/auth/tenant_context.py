@@ -44,6 +44,19 @@ def set_report_worker_context(db,tenant_id,user_id):
     if db.in_transaction() and db.get_bind().dialect.name=="postgresql":
         _apply_context(db.connection(),context)
 
+def set_share_worker_context(db,tenant_id,user_id):
+    context={
+        "tenant_id":str(tenant_id),
+        "user_id":str(user_id),
+        "role":"MEMBER",
+        "public_redirect":"false",
+        "expired_link_cleanup":"false",
+        "expired_link_cleanup_before":""
+    }
+    db.info["app_rls_context"]=context
+    if db.in_transaction() and db.get_bind().dialect.name=="postgresql":
+        _apply_context(db.connection(),context)
+
 def set_public_redirect_context(db):
     context={
         "tenant_id":"",

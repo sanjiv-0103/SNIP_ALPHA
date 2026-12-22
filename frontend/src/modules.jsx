@@ -125,6 +125,7 @@ export function LinksPanel({ user, onNotice }) {
       else setError(description(result))
       setLoading(false)
     }
+
     loadLinks()
     return () => { active = false }
   }, [includeTrashed, refreshKey])
@@ -347,5 +348,51 @@ export function LinksPanel({ user, onNotice }) {
         <div className="qr-download"><img src={qr.image_url || qr.image_data_uri} alt={`QR code for ${qr.filename}`} /><a className="button button-primary"href={qr.image_data_uri}download={qr.filename}>Download PNG</a><button className="button button-quiet" onClick={() => setQr(null)}>Close</button></div>
       </Panel>}
     </>
+  )
+}
+
+export function NotificationsPanel() {
+  const [notifications, setNotifications] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    async function loadNotifications() {
+      setLoading(true)
+      setError('')
+      const result = await request('/backend-api/notifications?limit=50')
+      if (!active) return
+      if (result.ok && Array.isArray(result.data)) setNotifications(result.data)
+      else setError(description(result))
+      setLoading(false)
+    }
+    loadNotifications()
+    return () => { active = false }
+  }, [refreshKey])
+
+  return (
+    <Panel title="Notifications" description="Recent links shared directly with you.">
+      <Notice>{error}</Notice>
+      <div className="table-tools">
+        <div className="link-summary">{notifications.length} recent {notifications.length === 1 ? 'notification' : 'notifications'}</div>
+        <button className="button button-quiet button-small" onClick={() => setRefreshKey(value => value + 1)} disabled={loading}>Refresh</button>
+      </div>
+      {loading ? <div className="empty-state">Loading notifications…</div> : notifications.length ? (
+        <div className="notification-list">
+          {notifications.map(notification => (
+            <article className="notification-card" key={notification.notification_id}>
+              <div>
+                <strong>{notification.shared_by} shared a link with you</strong>
+                <p>{notification.link_title || notification.link_slug}</p>
+                <small>Access ends {new Date(notification.expires_at).toLocaleString()}</small>
+              </div>
+              <a className="button button-quiet button-small" href={notification.link_url} target="_blank" rel="noreferrer">Open link</a>
+            </article>
+          ))}
+        </div>
+      ) : <div className="empty-state">No notifications yet.</div>}
+    </Panel>
   )
 }

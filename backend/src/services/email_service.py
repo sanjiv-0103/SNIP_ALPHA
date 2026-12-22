@@ -69,7 +69,7 @@ def send_email(to_email:str,subject:str,body:str,html_body:str|None=None):
 def render_template(template_name:str,**data):
     allowed={
         "email_otp.html","invitation.html",
-        "password_reset_otp.html","password_reset_link.html"
+        "password_reset_otp.html","password_reset_link.html","link_shared.html"
     }
 
     if template_name not in allowed:

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { clearHistory, clearTokens, description, getTokens, request, setTokens, snapshot, subscribe } from './api.js'
 import { Form, specs } from './forms.jsx'
-import { LinksPanel, WorkspacePanel } from './modules.jsx'
+import { LinksPanel, NotificationsPanel, WorkspacePanel } from './modules.jsx'
 import { ReportsPanel } from './reports.jsx'
 
 const query = new URLSearchParams(location.search)
@@ -24,6 +24,8 @@ const initialPage = pathname.includes('accept-invite')
                   ? 'workspaces'
                   : pathname.includes('/links')
                     ? 'links'
+                    : pathname.includes('/notifications')
+                      ? 'notifications'
                     : pathname.includes('/reports')
                       ? 'reports'
                     : pathname.includes('/security')
@@ -45,6 +47,7 @@ const pageTitles = {
   users: 'People',
   workspaces: 'Workspaces',
   links: 'Links',
+  notifications: 'Notifications',
   reports: 'Reports',
   profile: 'Account settings',
   security: 'Security'
@@ -61,6 +64,7 @@ const routes = {
   users: '/admin/users',
   workspaces: '/workspaces',
   links: '/links',
+  notifications: '/notifications',
   reports: '/reports',
   profile: '/account',
   security: '/security'
@@ -317,7 +321,7 @@ function App() {
   const isAuthenticated = Boolean(user)
   const admin = user?.role === 'ADMIN'
   const authPages = ['login', 'register', 'verify', 'forgot', 'reset', 'accept']
-  const privatePages = ['home', 'users', 'workspaces', 'links', 'reports', 'profile', 'security']
+  const privatePages = ['home', 'users', 'workspaces', 'links', 'notifications', 'reports', 'profile', 'security']
   const activePage = isAuthenticated
     ? (authPages.includes(page) ? 'home' : page)
     : (privatePages.includes(page) ? 'login' : page)
@@ -338,6 +342,7 @@ function App() {
             <button className={`nav-item ${activePage === 'home' ? 'active' : ''}`} onClick={() => go('home')}><span>⌂</span> Overview</button>
             <button className={`nav-item ${activePage === 'workspaces' ? 'active' : ''}`} onClick={() => go('workspaces')}><span>▦</span> Workspaces</button>
             <button className={`nav-item ${activePage === 'links' ? 'active' : ''}`} onClick={() => go('links')}><span>↗</span> Links</button>
+            <button className={`nav-item ${activePage === 'notifications' ? 'active' : ''}`} onClick={() => go('notifications')}><span>♧</span> Notifications</button>
             <button className={`nav-item ${activePage === 'reports' ? 'active' : ''}`} onClick={() => go('reports')}><span>▤</span> Reports</button>
             {admin && <>
               <div className="nav-label">ADMIN CONSOLE</div>
@@ -470,6 +475,7 @@ function App() {
             {activePage === 'users' && admin && <AdminUsers currentUserId={user.user_id} onNotice={message => showNotice(message)} />}
             {activePage === 'workspaces' && <WorkspacePanel user={user} onNotice={message => showNotice(message)} onNavigate={go} />}
             {activePage === 'links' && <LinksPanel user={user} onNotice={message => showNotice(message)} />}
+            {activePage === 'notifications' && <NotificationsPanel />}
             {activePage === 'reports' && <ReportsPanel user={user} />}
             {activePage === 'profile' && <Panel title="Your account" description="Details returned by the authenticated /auth/me endpoint.">
               <dl className="profile-list">{[['Name', user.user_name], ['Email', user.email], ['Role', user.role], ['Tenant ID', user.tenant_id], ['User ID', user.user_id]].map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}</dl>

@@ -19,6 +19,7 @@ from routes.admin import router as admin_router
 from routes.workspaces import router as workspaces_router
 from routes.links import redirect_router,root_redirect_router,router as links_router
 from routes.reports import router as reports_router
+from routes.notifications import router as notifications_router
 from jobs.purge_expired_links import run_cleanup_job
 
 logger=logging.getLogger(__name__)
@@ -76,6 +77,7 @@ app.include_router(admin_router)
 app.include_router(workspaces_router)
 app.include_router(links_router)
 app.include_router(reports_router)
+app.include_router(notifications_router)
 app.include_router(redirect_router)
 app.include_router(root_redirect_router)
 
