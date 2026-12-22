@@ -5,7 +5,11 @@ import re
 import secrets
 import logging
 from uuid import uuid4
-from services.rabbitmq_service import publish_click,publish_link_share_notification
+from services.rabbitmq_service import (
+    publish_click,
+    publish_link_share_notification,
+    publish_link_trash_expiry,
+)
 from pika.exceptions import AMQPError
 from datetime import datetime,timedelta,timezone
 from fastapi import HTTPException
@@ -206,6 +210,19 @@ def set_link_trashed(link_id,trashed,session,db):
     if trashed:
         if link.deleted_at is None:
             link.deleted_at=datetime.now(timezone.utc)
+            try:
+                publish_link_trash_expiry(
+                    link.tenant_id,
+                    link.link_id,
+                    link.deleted_at,
+                )
+            except Exception as exc:
+                db.rollback()
+                logger.exception("Could not schedule expiry for trashed link %s",link.link_id)
+                raise HTTPException(
+                    503,
+                    "Link was not moved to Trash because expiry could not be scheduled",
+                ) from exc
     elif link.deleted_at is not None:
         link.deleted_at=None
     create_audit(

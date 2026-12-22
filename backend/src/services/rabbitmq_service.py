@@ -1,14 +1,20 @@
 import os
 import json
+import math
+from datetime import datetime,timedelta,timezone
 from uuid import uuid4
 from pathlib import Path
 import pika
 from dotenv import load_dotenv
+from config.link_retention import LINK_TRASH_RETENTION_SECONDS
 load_dotenv(Path(__file__).resolve().parents[2]/".env")
 CLICK_QUEUE="clicks.write"
 REPORT_QUEUE="reports.generate"
 REPORT_DLQ="reports.build.dlq"
 LINK_SHARE_QUEUE="links.shared"
+LINK_TRASH_EXPIRY_QUEUE="links.trash.expire"
+LINK_TRASH_EXPIRY_DELAY_QUEUE="links.trash.expire.delay"
+LINK_TRASH_EXPIRY_DLQ="links.trash.expire.dlq"
 EMAIL_QUEUE="email.send"
 EMAIL_RETRY_QUEUES={
     2:"email.retry.10s",
@@ -45,6 +51,66 @@ def declare_link_share_queue(channel):
         queue=LINK_SHARE_QUEUE,
         durable=True,
     )
+
+def declare_link_trash_expiry_queues(channel):
+    channel.queue_declare(
+        queue=LINK_TRASH_EXPIRY_DLQ,
+        durable=True,
+    )
+    channel.queue_declare(
+        queue=LINK_TRASH_EXPIRY_QUEUE,
+        durable=True,
+        arguments={
+            "x-dead-letter-exchange":"",
+            "x-dead-letter-routing-key":LINK_TRASH_EXPIRY_DLQ,
+        },
+    )
+    channel.queue_declare(
+        queue=LINK_TRASH_EXPIRY_DELAY_QUEUE,
+        durable=True,
+        arguments={
+            "x-dead-letter-exchange":"",
+            "x-dead-letter-routing-key":LINK_TRASH_EXPIRY_QUEUE,
+        },
+    )
+
+def publish_link_trash_expiry(tenant_id,link_id,trashed_at):
+    if tenant_id<1 or link_id<1:
+        raise ValueError("Tenant and link IDs must be positive")
+    if trashed_at.tzinfo is None or trashed_at.utcoffset() is None:
+        raise ValueError("Trash timestamp must be timezone-aware")
+    if LINK_TRASH_RETENTION_SECONDS<1:
+        raise ValueError("LINK_TRASH_RETENTION_SECONDS must be positive")
+
+    trashed_at=trashed_at.astimezone(timezone.utc)
+    expires_at=trashed_at+timedelta(seconds=LINK_TRASH_RETENTION_SECONDS)
+    ttl_ms=max(
+        1,
+        math.ceil((expires_at-datetime.now(timezone.utc)).total_seconds()*1000),
+    )
+    event={
+        "tenant_id":tenant_id,
+        "link_id":link_id,
+        "trashed_at":trashed_at.isoformat(),
+        "expires_at":expires_at.isoformat(),
+    }
+    with get_rabbitmq_connection() as connection:
+        channel=connection.channel()
+        declare_link_trash_expiry_queues(channel)
+        channel.confirm_delivery()
+        channel.basic_publish(
+            exchange="",
+            routing_key=LINK_TRASH_EXPIRY_DELAY_QUEUE,
+            body=json.dumps(event).encode(),
+            properties=pika.BasicProperties(
+                delivery_mode=2,
+                content_type="application/json",
+                message_id=f"link-expiry:{tenant_id}:{link_id}:{trashed_at.isoformat()}",
+                expiration=str(ttl_ms),
+            ),
+            mandatory=True,
+        )
+    return event
 
 def declare_email_queues(channel):
     channel.queue_declare(

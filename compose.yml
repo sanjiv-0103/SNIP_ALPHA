@@ -26,6 +26,15 @@ services:
       - ./backend/.env.worker
     networks:
       - snip-network
+  link-trash-expiry-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.link-trash-worker
+    container_name: snip-link-trash-expiry-worker
+    env_file:
+      - ./backend/.env.worker
+    networks:
+      - snip-network
   worker:
     build:
       context: ./backend
